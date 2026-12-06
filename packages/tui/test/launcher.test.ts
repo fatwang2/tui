@@ -597,7 +597,8 @@ test("the preview pane shows the selected example running", async () => {
   const { app, launcher, screen } = mount(120, 40, { preview: true })
   try {
     app.type("table")
-    assert.match(screen(), /╭─ Table ─+ ○ starting ─╮/)
+    // The pane has the example's name and nothing about whether it runs yet.
+    assert.match(screen(), /╭─ Table ─+╮/)
     const deadline = Date.now() + 20000
     while (!/unit tests +failed/.test(screen()) && Date.now() < deadline) {
       // oxlint-disable-next-line no-await-in-loop
@@ -606,11 +607,15 @@ test("the preview pane shows the selected example running", async () => {
     const shown = screen()
     assert.match(shown, /│Step +Status +Took/)
     assert.match(shown, /unit tests +failed/)
-    assert.match(shown, /╭─ Table ─+ ● live ─╮/)
+    assert.match(shown, /╭─ Table ─+╮/)
+    assert.doesNotMatch(shown, /live|starting/)
     assert.ok(shown.includes("npx tui init my-app --example table"))
     // An example's header row is left out: the pane starts with the row under it.
     app.press("escape")
     app.type("trace")
+    // Until the next example draws, the pane keeps the last frame of the one before.
+    assert.match(screen(), /╭─ Trace ─+╮/)
+    assert.match(screen(), /unit tests +failed/)
     while (!/│ edge +█/.test(screen()) && Date.now() < deadline) {
       // oxlint-disable-next-line no-await-in-loop
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -623,6 +628,6 @@ test("the preview pane shows the selected example running", async () => {
   // Closed, it starts no example again, whatever is drawn after.
   app.press("down")
   await new Promise((resolve) => setTimeout(resolve, 400))
-  assert.doesNotMatch(screen(), /● live|○ starting/)
+  assert.doesNotMatch(screen(), /╭─/)
   assert.match(screen(), /Uses /)
 })

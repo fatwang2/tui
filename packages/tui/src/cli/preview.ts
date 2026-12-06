@@ -39,6 +39,7 @@ interface Preview {
 function createPreviews(onChange: () => void) {
   let wanted = ""
   let current: Preview | null = null
+  let last: Preview | null = null
   let child: ChildProcess | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let started = false
@@ -89,6 +90,7 @@ function createPreviews(onChange: () => void) {
     spawned.stdin?.on("error", () => {})
     spawned.stdout?.on("data", (chunk: Uint8Array) => {
       preview.screen.write(chunk)
+      last = preview
       if (preview.state === "starting") {
         preview.state = "live"
       }
@@ -110,6 +112,8 @@ function createPreviews(onChange: () => void) {
   return {
     /** The example in the pane, or null before the first one starts. */
     current: () => current,
+    /** The example that drew most recently, which may have stopped since. */
+    last: () => last,
     /**
      * Shows `name` in `columns` by `rows`, once the selection has rested on it. The example runs
      * `header` rows taller than that, and those rows at its top aren't shown.
@@ -142,6 +146,7 @@ function createPreviews(onChange: () => void) {
       }
       kill()
       current = null
+      last = null
     },
   }
 }

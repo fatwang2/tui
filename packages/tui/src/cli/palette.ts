@@ -20,8 +20,6 @@ interface Palette {
   marker: StyleInput
   /** The letters of a title that the filter matched. */
   match: StyleInput
-  /** The dot of a running preview. */
-  live: StyleInput
   /** A group's name. */
   label: StyleInput
   /** A command to type. */
@@ -32,7 +30,7 @@ interface Palette {
 
 /**
  * The Geist color tokens the launcher uses, for a dark and a light background: gray for text
- * and borders, blue for the selection, green for what's live, pink for labels.
+ * and borders, blue for the selection, pink for labels.
  */
 const GEIST = {
   dark: {
@@ -45,7 +43,6 @@ const GEIST = {
     blue300: "#002f62",
     blue700: "#0071f6",
     blue900: "#50a8ff",
-    green700: "#00ab3e",
     pink900: "#ff518d",
   },
   light: {
@@ -58,7 +55,6 @@ const GEIST = {
     blue300: "#e0efff",
     blue700: "#0070f7",
     blue900: "#0064e2",
-    green700: "#28a948",
     pink900: "#c41562",
   },
 } as const
@@ -78,7 +74,6 @@ const terminalPalette: Palette = {
   hover: null,
   marker: { fg: 4 },
   match: { fg: 4, bold: true },
-  live: { fg: 2 },
   label: { fg: 5 },
   command: { fg: 4 },
   sheen: { fg: 4, bold: true },
@@ -97,7 +92,6 @@ function geistPalette(theme: "dark" | "light"): Palette {
     hover: tokens.gray200,
     marker: { fg: tokens.blue700 },
     match: { fg: tokens.blue900, bold: true },
-    live: { fg: tokens.green700 },
     label: { fg: tokens.pink900 },
     command: { fg: tokens.blue900 },
     sheen: { fg: tokens.blue900, bold: true },

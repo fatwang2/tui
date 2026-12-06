@@ -96,7 +96,6 @@ const SMALL_WORDMARK = [
 const TAGLINE = "Fast terminal apps in TypeScript, compiled to native with scriptc"
 // How long the light takes to cross the wordmark when the launcher opens, in milliseconds.
 const SHEEN = 1100
-const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
 // Two panes from this many columns.
 const WIDE = 96
@@ -179,7 +178,7 @@ function aboutOf(example: ExampleInfo, room: number) {
   return example.brief && room < 64 ? example.brief : example.description
 }
 
-/** The selected example, running, in a box with its name and whether it still runs. */
+/** The selected example, running, in a box with its name. */
 function drawPreview(
   frame: Frame,
   example: ExampleInfo,
@@ -189,7 +188,7 @@ function drawPreview(
 ) {
   const border = frame.styles.style(palette.border)
   const box = drawBox(frame.cells, rect, { style: border })
-  const end = text(frame, rect.x + 2, rect.y, ` ${example.title} `, palette.strong, rect)
+  text(frame, rect.x + 2, rect.y, ` ${example.title} `, palette.strong, rect)
   if (box.columns < 8 || box.rows < 3) {
     shown.stop()
     return
@@ -197,30 +196,18 @@ function drawPreview(
   shown.show(example.name, box.columns, box.rows, example.header)
   const current = shown.current()
   const mine = current !== null && current.name === example.name
-  const drawn =
-    mine &&
-    current.screen.writes > 0 &&
-    current.screen.columns === box.columns &&
-    current.screen.rows === box.rows + current.header
-  if (drawn) {
-    current.screen.draw(frame.cells, frame.styles, box, current.header)
+  // Until the example draws, the pane keeps what the one before it drew last.
+  const drawn = mine && current.screen.writes > 0 ? current : shown.last()
+  if (
+    drawn &&
+    drawn.screen.columns === box.columns &&
+    drawn.screen.rows === box.rows + drawn.header
+  ) {
+    drawn.screen.draw(frame.cells, frame.styles, box, drawn.header)
   } else if (mine && current.state === "ended") {
     const none = "It drew nothing here."
     const x = box.x + ((box.columns - none.length) >> 1)
     text(frame, x, box.y + (box.rows >> 1), none, palette.faint, box)
-  } else {
-    const spinner = SPINNER[Math.floor(frame.time / 80) % SPINNER.length] ?? ""
-    text(frame, box.x + (box.columns >> 1), box.y + (box.rows >> 1), spinner, palette.faint)
-    frame.animate()
-  }
-  const live = drawn && current.state === "live"
-  const ended = mine && current.state === "ended"
-  const status = live ? "live" : ended ? "ended" : "starting"
-  const x = rect.x + rect.columns - status.length - 6
-  if (x > end + 1) {
-    text(frame, x, rect.y, " ", border)
-    text(frame, x + 1, rect.y, live ? "●" : "○", live ? palette.live : palette.faint)
-    text(frame, x + 2, rect.y, ` ${status} `, palette.faint)
   }
 }
 
