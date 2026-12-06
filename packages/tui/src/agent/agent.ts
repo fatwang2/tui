@@ -104,10 +104,12 @@ function screenFor(frame: Frame) {
   const privacy = new Uint8Array(columns * rows)
   for (const part of privateParts) {
     const level = part.privacy === "hidden" ? 2 : 1
-    const left = Math.max(0, part.rect.x)
-    const top = Math.max(0, part.rect.y)
-    const right = Math.min(columns, part.rect.x + part.rect.columns)
-    const bottom = Math.min(rows, part.rect.y + part.rect.rows)
+    // Outward: the renderer drops a fractional origin and keeps whole cells, so cover every cell
+    // the rect touches.
+    const left = Math.max(0, Math.floor(part.rect.x))
+    const top = Math.max(0, Math.floor(part.rect.y))
+    const right = Math.min(columns, Math.ceil(part.rect.x + part.rect.columns))
+    const bottom = Math.min(rows, Math.ceil(part.rect.y + part.rect.rows))
     for (let y = top; y < bottom; y++) {
       const row = y * columns
       for (let x = left; x < right; x++) {
@@ -124,10 +126,17 @@ function screenFor(frame: Frame) {
     const row = y * columns
     for (let x = 0; x < columns; x++) {
       const at = row + x
-      const level = privacy[at] ?? 0
       const width = cells.widths[at] ?? 1
       if (width === 0) {
         continue
+      }
+      // A wide character is one glyph over two cells: any private cell under it covers it whole.
+      let level = privacy[at] ?? 0
+      for (let step = 1; step < width && x + step < columns; step++) {
+        const inside = privacy[at + step] ?? 0
+        if (inside > level) {
+          level = inside
+        }
       }
       if (level === 2) {
         line += " ".repeat(width)
