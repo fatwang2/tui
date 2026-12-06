@@ -121,3 +121,8 @@ export { createMarkdown, drawLines, type Line, type Span } from "./markdown/mark
 export { CheckboxGroup, type CheckboxGroupProps } from "./components/checkbox-group.ts"
 export { Tabs, type TabsProps } from "./components/tabs.ts"
 export { Table, type TableColumn, type TableProps, type TableRow } from "./components/table.ts"
+export { Button, type ButtonProps } from "./components/button.ts"
+export { RadioGroup, type RadioGroupProps } from "./components/radio-group.ts"
+export { Select, type SelectProps } from "./components/select.ts"
+export { Slider, type SliderProps } from "./components/slider.ts"
+export { Switch, type SwitchProps } from "./components/switch.ts"
