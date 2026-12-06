@@ -18,7 +18,7 @@ import {
   widthOf,
   wrap,
 } from "../index.ts"
-import type { ExampleInfo } from "./examples.ts"
+import { type ExampleInfo, titleOf } from "./examples.ts"
 import { packageVersion } from "./files.ts"
 import { type FuzzyMatch, fuzzyMatch } from "./fuzzy.ts"
 import { backgroundOf, geistPalette, type Palette, terminalPalette } from "./palette.ts"
@@ -188,23 +188,28 @@ function drawPreview(
 ) {
   const border = frame.styles.style(palette.border)
   const box = drawBox(frame.cells, rect, { style: border })
-  text(frame, rect.x + 2, rect.y, ` ${example.title} `, palette.strong, rect)
   if (box.columns < 8 || box.rows < 3) {
+    text(frame, rect.x + 2, rect.y, ` ${example.title} `, palette.strong, rect)
     shown.stop()
     return
   }
   shown.show(example.name, box.columns, box.rows, example.header)
   const current = shown.current()
   const mine = current !== null && current.name === example.name
-  // Until the example draws, the pane keeps what the one before it drew last.
-  const drawn = mine && current.screen.writes > 0 ? current : shown.last()
-  if (
-    drawn &&
+  // An example that quit without showing anything says so, rather than leaving the one before.
+  const nothing = mine && current.state === "ended" && !current.screen.painted
+  // Until the example shows something, the pane keeps what the one before it drew last.
+  const drawn = mine && current.screen.painted ? current : nothing ? null : shown.last()
+  const fits =
+    drawn !== null &&
     drawn.screen.columns === box.columns &&
     drawn.screen.rows === box.rows + drawn.header
-  ) {
+  // The name over the pane is the one whose picture it shows, so the two change together.
+  const title = fits && drawn.name !== example.name ? titleOf(drawn.name) : example.title
+  text(frame, rect.x + 2, rect.y, ` ${title} `, palette.strong, rect)
+  if (fits) {
     drawn.screen.draw(frame.cells, frame.styles, box, drawn.header)
-  } else if (mine && current.state === "ended") {
+  } else if (nothing) {
     const none = "It drew nothing here."
     const x = box.x + ((box.columns - none.length) >> 1)
     text(frame, x, box.y + (box.rows >> 1), none, palette.faint, box)

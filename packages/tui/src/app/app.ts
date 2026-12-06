@@ -17,6 +17,7 @@ import {
   createKeyReader,
   type Key,
   type KeyName,
+  type KeyReaderOptions,
   matchesShortcut,
   type Mouse,
   type MouseAction,
@@ -24,6 +25,7 @@ import {
 import type { Rect } from "../cells/cells.ts"
 import {
   bindTerminal,
+  type PixelSize,
   plainOutput,
   type TerminalInput,
   type TerminalOutput,
@@ -1109,6 +1111,12 @@ function runApp(options: AppOptions) {
       renderer.resize(size.columns)
       loop.resize(size.columns, height(size.rows))
     },
+    onPixels: (cell, screen) => {
+      loop.frame.cellSize = cell
+      loop.frame.pixelSize = screen
+      loop.frame.redraw()
+      paint()
+    },
     onRestore: () => (inline ? renderer.leave() : new Uint8Array(0)),
     onResume: () => {
       renderer.invalidate()
@@ -1173,11 +1181,42 @@ function createTestApp(
     rows?: number
     /** Draws images as a terminal with the kitty graphics protocol would get them. */
     graphics?: boolean
+    /** How long a partial escape sequence is held: `escapeDelay` and `sequenceDelay` in ms. */
+    keyDelays?: KeyReaderOptions
+    /** One cell's size in device pixels, as the terminal would report it. */
+    cellSize?: PixelSize
+    /** The screen's size in device pixels, as the terminal would report it. */
+    pixelSize?: PixelSize
   },
 ) {
   let now = 0
   const loop = createLoop(options, options.columns ?? 80, options.rows ?? 24, () => now)
-  const reader = createKeyReader()
+  const reader = createKeyReader(options.keyDelays)
+  // What the terminal would have reported, and when it would have said it again: a resize drops
+  // the screen's report (it described the old window), while a cell's still holds.
+  let cellReport: PixelSize | null = options.cellSize ?? null
+  let screenReport: PixelSize | null = options.pixelSize ?? null
+  function applyPixels() {
+    const rect = loop.frame.rect
+    const columns = Math.max(1, rect.columns)
+    const rows = Math.max(1, rect.rows)
+    loop.frame.cellSize = cellReport
+      ? cellReport
+      : screenReport
+        ? {
+            width: Math.max(1, Math.round(screenReport.width / columns)),
+            height: Math.max(1, Math.round(screenReport.height / rows)),
+          }
+        : null
+    loop.frame.pixelSize = screenReport
+      ? screenReport
+      : cellReport
+        ? { width: cellReport.width * columns, height: cellReport.height * rows }
+        : null
+  }
+  applyPixels()
+  // When the held prefix's deadline passes, as the terminal's timer would deliver it.
+  let flushAt = 0
   const copied: string[] = []
   loop.frame.copy = (value: string) => {
     copied.push(value)
@@ -1193,6 +1232,8 @@ function createTestApp(
 
   function input(data: string) {
     loop.keys(reader.read(data))
+    const delay = reader.flushDelay()
+    flushAt = delay > 0 ? now + delay : 0
     settle()
   }
 
@@ -1286,6 +1327,10 @@ function createTestApp(
      */
     advance(ms: number) {
       now += Math.max(0, ms)
+      if (flushAt > 0 && now >= flushAt) {
+        flushAt = 0
+        loop.keys(reader.flush())
+      }
       if ((options.fps && options.fps > 0) || loop.frame.animating) {
         loop.frame.redraw()
       }
@@ -1306,8 +1351,22 @@ function createTestApp(
     },
     /** The id of the part with the focus. */
     focused: () => loop.frame.focused,
-    resize: (columns: number, rows: number) => {
+    /**
+     * Changes the screen's size, as a terminal would: the screen's pixel report describes the old
+     * window, so it's dropped unless given again. A cell's report still holds and gives the new
+     * screen's size.
+     */
+    resize(
+      columns: number,
+      rows: number,
+      pixels: { cellSize?: PixelSize; pixelSize?: PixelSize } = {},
+    ) {
       loop.resize(columns, rows)
+      screenReport = pixels.pixelSize ?? null
+      if (pixels.cellSize) {
+        cellReport = pixels.cellSize
+      }
+      applyPixels()
       settle()
     },
   }

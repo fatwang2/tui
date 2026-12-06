@@ -6,7 +6,7 @@ type: reference
 
 ## Keys
 
-- `createKeyReader()` returns `{ read(input: string) }`. It turns terminal bytes into `Key` values across reads: a paste or reply can arrive in pieces, and unknown escape sequences are skipped whole.
+- `createKeyReader(options?)` returns `{ read(input), flush(), flushDelay() }`. It turns terminal bytes into `Key` values across reads: a paste or reply can arrive in pieces, and unknown escape sequences are skipped whole. A read that ends partway through a sequence holds its prefix; `flushDelay()` is how long to wait before `flush()` releases a lone Esc as `escape` or discards an unfinished prefix. The options are `escapeDelay` (25 ms) and `sequenceDelay` (250 ms).
 - `matchesShortcut(key, shortcut)` compares a key with a shortcut such as `"ctrl+k"`, `"alt+enter"`, or `"shift+tab"`.
 
 A `Key` has `name` (`KeyName`), `text`, `base`, `event` (`"press"`, `"repeat"`, or `"release"`), `ctrl`, `alt`, `shift`, `mouse?`, and `alone`. A `Mouse` has `action` (`"press"`, `"release"`, `"drag"`, `"move"`, or `"scroll-up"`, `"scroll-down"`, `"scroll-left"`, `"scroll-right"`), `button` (`"left"`, `"middle"`, `"right"`, or `"none"`), `x`, and `y`.
@@ -39,15 +39,16 @@ See [Keybindings](/docs/concepts/keybindings) for the binding fields and an exam
 
 | Option      | Description                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
-| `onKey`     | Gets every key, paste, and reply, one at a time.                                                        |
-| `onKeys`    | Gets each read's keys together, in order; `onKey` is the fallback when it is not given.                 |
+| `onKey`     | Gets every key, paste, and reply one at a time, except the terminal's pixel-size answers.               |
+| `onKeys`    | Gets each read's keys together, in order, except the pixel-size answers; `onKey` is the fallback.       |
 | `onResize`  | Called with `{ columns, rows }` when the terminal changes size.                                         |
+| `onPixels`  | Called with the size of one cell and of the screen in pixels, as the terminal reports them.             |
 | `inline`    | Keeps the main screen and draws in the rows below the cursor.                                           |
 | `onRestore` | Returns the bytes to write before the terminal is put back, such as an inline frame's end.              |
 | `keyEvents` | Asks for every key's press, repeat, and release, the modifiers as keys of their own, and focus reports. |
 | `mouse`     | Asks for the mouse on the alternate screen.                                                             |
 
-It returns `columns`, `rows`, `write(bytes)`, `copy(text)`, `askBackground()`, and `restore()`.
+It returns `columns`, `rows`, `cellSize`, `pixelSize`, `write(bytes)`, `copy(text)`, `askBackground()`, and `restore()`. `cellSize` and `pixelSize` are `{ width, height }` in pixels, or `null` until the terminal answers: `bindTerminal` asks with `CSI 16t` and `CSI 14t` when it takes the screen and on every resize.
 
 ## Motion
 
