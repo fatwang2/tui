@@ -80,6 +80,32 @@ test("createSelection keeps the values outside a range and shrinks the range", (
   assert.deepEqual(selected, ["a", "b", "c", "d"])
 })
 
+test("the first Shift range keeps a default selection outside it", () => {
+  const changes: (readonly string[])[] = []
+  const app = createTestApp({
+    columns: 20,
+    rows: 4,
+    view: (frame) =>
+      Listbox.Root(
+        frame,
+        {
+          id: "fruits",
+          items: fruits,
+          selectionMode: "multiple",
+          defaultSelectedValues: ["apple", "cherry"],
+          onSelectedValuesChange: (values) => changes.push(values),
+        },
+        (root) => Listbox.Content(root, frame.rect),
+      ),
+  })
+  assert.equal(app.cell(1, 0).bold, true)
+  assert.equal(app.cell(1, 3).bold, true)
+  app.press("shift+down")
+  assert.deepEqual(changes.at(-1), ["apple", "banana", "cherry"])
+  assert.equal(app.cell(1, 1).bold, true)
+  assert.equal(app.cell(1, 3).bold, true)
+})
+
 test("a multiple listbox toggles with Space and Ctrl+Space", () => {
   const changes: (readonly string[])[] = []
   const app = multipleListbox((values) => changes.push(values))
@@ -301,6 +327,35 @@ test("a controlled selectedValues picks one value in single mode", () => {
   app.frame.redraw()
   app.settle()
   assert.equal(app.cell(1, 2).bold, true)
+})
+
+test("automatic activation reports a controlled selectedValues in single mode", () => {
+  let selected: readonly string[] = ["apple"]
+  const changes: string[] = []
+  const app = createTestApp({
+    columns: 20,
+    rows: 4,
+    view: (frame) =>
+      Listbox.Root(
+        frame,
+        {
+          id: "fruits",
+          items: fruits,
+          activation: "automatic",
+          selectedValues: selected,
+          onSelectedValuesChange: (values, details) => {
+            changes.push(`${values.join(",")} ${details.reason}`)
+            selected = values
+          },
+        },
+        (root) => Listbox.Content(root, frame.rect),
+      ),
+  })
+  assert.equal(app.cell(1, 0).bold, true)
+  app.press("down")
+  assert.deepEqual(changes, ["banana list-navigation"])
+  assert.equal(app.cell(1, 0).bold, false)
+  assert.equal(app.cell(1, 1).bold, true)
 })
 
 test("single mode keeps one value and ignores the new modifiers", () => {

@@ -190,7 +190,7 @@ const Listbox = definePrimitive({
         return
       }
       if (automatic() && selectionMode() === "single") {
-        state.value.set(value, "list-navigation", key)
+        setSelectedValues([value], "list-navigation", key)
       }
     }
     function navigate(key: Key) {

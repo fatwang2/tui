@@ -89,13 +89,14 @@ function createSelection(options: SelectionOptions) {
     }
     const first = Math.min(start, end)
     const last = Math.max(start, end)
-    const next = ordered(base.concat(all.slice(first, last + 1)))
+    const before = anchor ? base : selected()
+    const next = ordered(before.concat(all.slice(first, last + 1)))
     const reason =
       key && key.name !== "mouse" ? "list-navigation" : key ? "item-press" : "imperative"
     const changed = commit(next, reason, key)
     if (changed) {
       anchor = from
-      base = ordered(base)
+      base = ordered(before)
     }
     return changed
   }
