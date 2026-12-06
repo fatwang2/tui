@@ -9,12 +9,14 @@
 - **Command line**: the package ships a `tui` command. `npx tui` lists the examples and runs the one you choose, `npx tui <example>` runs one directly, and `npx tui init [directory]` writes `app.ts` and `package.json` for a new project. `--example <name>` starts the project from one of the examples.
 - **Agent skill**: `npx skills add vercel-labs/tui` installs a skill for coding agents that covers the app model, components, input, layout, prompts, the agent server, and builds. The skill's TypeScript examples are type-checked with the rest of the repository.
 - **Components**: `Tree` draws nested nodes with controlled expanded and selected state, keyboard, typeahead, and mouse input, and `flattenTree` returns the visible rows. `Button`, `RadioGroup`, `Switch`, `Slider`, and `Select` add controlled and uncontrolled state, disabled handling, keyboard and mouse input, and agent actions; `Select` opens its list below the field inside its own rect.
+- **Focus**: `app.focus(id)` and `frame.focus(id)` move the focus to a component or part by id, `app.focused()` returns the focused part, and `autoFocus` asks for the focus when the component is drawn. `tabIndex` sets the Tab order, a negative value keeps a part out of it, and `acceptsTab` lets a part insert a tab instead of moving the focus. `onFocus` and `onBlur` report each change with its reason, and closing a dialog restores the focus it saved. An agent's focus step checks the new part before its callbacks run, so a denied part's `onFocus` never fires.
 - **Layout**: `split` takes `{ cells, percent, grow, min, max }` parts alongside plain number arrays, with gaps and limits; `grow` shares and percentages that add up to 100 fill the remaining space. Number-only splits return the same rects as before. `align` returns a rect at the start, center, or end of another and clips sizes larger than its parent.
 - **Keybindings**: `createKeymap` collects named actions with scopes, `when` conditions, and help entries, and `drawHelp` draws the active bindings as a single line cut to its rect.
 - **Docs site**: the homepage toggles between `npm install tui` and `npx skills add vercel-labs/tui` in one command box, and the installation and quick start pages lead with `npx tui init`.
 
 ### Improvements
 
+- **Agents**: in a snapshot's screen text, the cells a secret part draws read as `#` and the cells a hidden part draws are blank, so a snapshot never shows their text. A secret component's state values still read `[redacted]`, a hidden component stays unlisted, and the app's own screen is unchanged.
 - **Builds**: tui builds with scriptc 0.5.1, and CI builds every example and the `index`, `agent`, and `prompt` entry points with `scriptc build --strict`.
 
 <!-- release:end -->
