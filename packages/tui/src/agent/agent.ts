@@ -263,7 +263,13 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
           action: step.action,
           args: step.args,
         }) ?? true
-      return allowed ? keys(step) : "refused"
+      if (!allowed) {
+        return "refused"
+      }
+      // No ref names the receiver: judge each receiver by its own ref as its keys arrive.
+      return step.action === "press" || step.action === "type"
+        ? deliver(step, new Set())
+        : keys(step)
     }
     const entry = resolve(step.ref)
     if (entry === "ambiguous") {
@@ -277,12 +283,21 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
       return "refused"
     }
     if (BUILT_IN.includes(step.action)) {
+      const before = app.frame.focused
       const focused = focus(entry)
       if (focused) {
         return focused
       }
       if (step.action === "focus") {
-        return ""
+        const receiver = focusedRoot()
+        if (receiver === entry.ref || permitted(receiver, step, new Set([entry.ref]))) {
+          return ""
+        }
+        // Put the focus back before the redirected receiver hears about it.
+        if (!app.frame.focus(before)) {
+          app.frame.focusComponent(entry.ref)
+        }
+        return "refused"
       }
       // Focus can move between keys: judge the component that takes each one.
       return deliver(step, new Set([entry.ref]))

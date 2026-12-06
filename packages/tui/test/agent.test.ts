@@ -355,3 +355,94 @@ test("a hidden component that takes the keys is denied unless the policy allows 
   assert.deepEqual(state, { allowed: "", denied: "" })
   assert.deepEqual(calls, ["allowed", "denied"])
 })
+
+test("a focus step refuses when its onFocus redirects to a denied component", () => {
+  let deniedFocus = 0
+  const state = { allowed: "", denied: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 3,
+    view: (frame) => {
+      const [first, second, third] = split(frame.rect, "rows", [1, 1, -1])
+      Input.Root(frame, { id: "start" }, (root) => Input.Field(root, first))
+      Input.Root(
+        frame,
+        {
+          id: "allowed",
+          value: state.allowed,
+          onValueChange: (value) => (state.allowed = value),
+          onFocus: () => frame.focus("denied"),
+        },
+        (root) => Input.Field(root, second),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          agent: "hidden",
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+          onFocus: () => {
+            deniedFocus++
+            state.denied = "focused"
+          },
+        },
+        (root) => Input.Field(root, third),
+      )
+    },
+  })
+  assert.equal(app.focused(), "start/field")
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "focus", args: [] }],
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, "allowed focus: refused")
+  assert.equal(deniedFocus, 0)
+  assert.equal(state.denied, "")
+  assert.equal(app.focused(), "start/field")
+})
+
+test("a step with no ref checks the receiver before each key", () => {
+  const state = { allowed: "", denied: "" }
+  const app = createTestApp({
+    columns: 24,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "allowed",
+          value: state.allowed,
+          onValueChange: (value) => {
+            state.allowed = value
+            if (value) {
+              frame.focus("denied")
+            }
+          },
+        },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const calls: string[] = []
+  const result = createAgent(app, {
+    allow: (action) => {
+      calls.push(action.ref)
+      return action.ref !== "denied"
+    },
+  }).act({ steps: [{ ref: "", action: "type", args: ["ab"] }] })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, "keys type: refused")
+  assert.deepEqual(state, { allowed: "a", denied: "" })
+  assert.deepEqual(calls, ["", "allowed", "denied"])
+})
