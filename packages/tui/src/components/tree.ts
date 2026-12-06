@@ -145,6 +145,7 @@ const Tree = definePrimitive({
   api: (context, state) => {
     const navigation = createListNavigation({ loop: context.props().loop ?? true })
     const typeahead = createTypeahead()
+    let cachedGeneration = -1
     let cachedItems: readonly TreeItem[] | undefined
     let cachedExpanded: readonly string[] | undefined
     let cachedRows: readonly TreeRow[] = []
@@ -153,11 +154,16 @@ const Tree = definePrimitive({
     function items() {
       return context.props().items ?? NO_ITEMS
     }
-    /** The visible rows, from the top. */
+    /**
+     * The visible rows, from the top. They are rebuilt every frame, so items and controlled
+     * expansion changed in place are seen after a redraw, not only when their arrays change.
+     */
     function rows() {
+      const generation = context.generation()
       const next = items()
       const expanded = state.expanded.get()
-      if (next !== cachedItems || expanded !== cachedExpanded) {
+      if (generation !== cachedGeneration || next !== cachedItems || expanded !== cachedExpanded) {
+        cachedGeneration = generation
         cachedItems = next
         cachedExpanded = expanded
         cachedRows = flattenTree(next, expanded)

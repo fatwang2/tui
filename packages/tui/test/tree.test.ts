@@ -229,6 +229,53 @@ test("a thousand nodes draw only the rows in view, and scroll to the selection",
   assert.equal(app.screen()[19], "▾ Root9")
 })
 
+interface MutableItem {
+  value: string
+  label: string
+  children?: MutableItem[]
+}
+
+test("rows follow items, labels, children and controlled expansion changed in place", () => {
+  const list: MutableItem[] = [
+    { value: "a", label: "Alpha", children: [{ value: "a1", label: "One" }] },
+    { value: "b", label: "Beta" },
+  ]
+  const expanded = ["a"]
+  const picked: string[] = []
+  const app = createTestApp({
+    columns: 20,
+    rows: 8,
+    view: (frame) =>
+      Tree.Root(
+        frame,
+        { items: list, expanded, onValueChange: (value) => picked.push(value) },
+        (root) => Tree.Content(root, frame.rect),
+      ),
+  })
+  assert.deepEqual(app.screen().slice(0, 3), ["▾ Alpha", "    One", "  Beta"])
+
+  list[0]!.label = "Aardvark"
+  list[0]!.children!.push({ value: "a2", label: "Two" })
+  list.push({ value: "c", label: "Gamma", children: [{ value: "c1", label: "Child" }] })
+  expanded.push("c")
+  app.frame.redraw()
+  assert.deepEqual(app.screen().slice(0, 6), [
+    "▾ Aardvark",
+    "    One",
+    "    Two",
+    "  Beta",
+    "▾ Gamma",
+    "    Child",
+  ])
+
+  app.press("end")
+  app.press("enter")
+  app.press("home")
+  app.type("aard")
+  app.press("enter")
+  assert.deepEqual(picked, ["c1", "a"])
+})
+
 test("an agent selects and expands nodes by value", () => {
   const app = createTestApp({
     columns: 24,
