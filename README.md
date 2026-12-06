@@ -79,14 +79,14 @@ The arrow keys move through the list, Enter picks a fruit, and Ctrl+C quits.
 
 ## What's in it
 
-- `Listbox`, `CheckboxGroup`, `Tabs`, `Table`, `Input`, `Textarea`, `Dialog`, and `ScrollArea`: components drawn every frame from your state.
+- `Listbox`, `CheckboxGroup`, `Tabs`, `Table`, `Tree`, `Input`, `Textarea`, `Dialog`, and `ScrollArea`: components drawn every frame from your state.
 - `definePrimitive`: build a component on the same state, focus, and change contract as the built-in components.
 - `tui/prompt`: text, select, multiselect, confirm, spinner, and progress prompts below the cursor.
 - `createMarkdown` and `drawLines`: paragraphs, headings, lists, code, tables, and inline styles laid out to a width.
 - `createCanvas`, `drawShader`, `createChart`, and `createImage`: pixels, braille dots, shaders, charts, and images.
 - `createSpring`, `createTransition`, and the easings: numbers that move toward a target over the next frames.
 - `createFilter`, `findMatch`, and `drawMatches`: matching lines in a long list; `drawMeter` and `drawSparkline` draw one value and its history.
-- `widthOf`, `wrap`, and `truncate`: Unicode 17 widths; `split`, `inset`, `center`, `text`, and `paint` are rect helpers and one-line drawing.
+- `widthOf`, `wrap`, and `truncate`: Unicode 17 widths; `split`, `align`, `inset`, `center`, `text`, and `paint` are rect helpers and one-line drawing.
 
 ## Built for agents
 
