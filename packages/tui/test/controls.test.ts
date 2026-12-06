@@ -301,6 +301,51 @@ test("a slider sets its value from a click on the track, and a controlled one st
   assert.equal(app.screen()[1], "Fixed ━━━━━━●───────────────────────── 2")
 })
 
+test("a slider with a positive min starts at min", () => {
+  const app = createTestApp({
+    columns: 20,
+    rows: 1,
+    view: (frame) =>
+      Slider.Root(frame, { id: "zoom", min: 5, max: 10 }, (root) =>
+        Slider.Content(root, frame.rect),
+      ),
+  })
+  const agent = createAgent(app)
+  assert.equal(agent.snapshot().components[0]?.state.value, 5)
+  app.press("home")
+  assert.equal(agent.snapshot().components[0]?.state.value, 5)
+})
+
+test("a slider reaches max when the range is not divisible by step", () => {
+  const values: number[] = []
+  const app = createTestApp({
+    mouse: true,
+    columns: 12,
+    rows: 1,
+    view: (frame) =>
+      Slider.Root(
+        frame,
+        {
+          id: "level",
+          label: "V",
+          max: 10,
+          step: 3,
+          onValueChange: (value) => values.push(value),
+        },
+        (root) => Slider.Content(root, frame.rect),
+      ),
+  })
+  app.press("end")
+  assert.equal(values[values.length - 1], 10)
+  app.press("home")
+  // "V " is 2 columns and " 0" is 2, so the track ends at column 9.
+  app.click(9, 0)
+  assert.equal(values[values.length - 1], 10)
+  const agent = createAgent(app)
+  agent.act({ steps: [{ ref: "level", action: "setValue", args: ["10"] }] })
+  assert.equal(agent.snapshot().components[0]?.state.value, 10)
+})
+
 test("a disabled slider draws muted and takes no keys", () => {
   const values: number[] = []
   const app = createTestApp({

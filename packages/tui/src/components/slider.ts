@@ -54,8 +54,14 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
 }
 
-/** `value` moved to the nearest step in the range. */
+/** `value` moved to the nearest step in the range. The ends stay reachable at any step. */
 function snap(value: number, min: number, max: number, step: number) {
+  if (value <= min) {
+    return min
+  }
+  if (value >= max) {
+    return max
+  }
   const rounded = Math.round((value - min) / step) * step + min
   return clamp(Math.round(rounded * 1e6) / 1e6, min, max)
 }
@@ -72,7 +78,7 @@ const Slider = definePrimitive({
       context,
       "value",
       (props) => props.value,
-      context.props().defaultValue ?? 0,
+      context.props().defaultValue ?? bounds(context.props()).min,
       (props, value, details) => props.onValueChange?.(value, details),
     ),
   }),
