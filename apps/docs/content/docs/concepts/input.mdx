@@ -139,6 +139,24 @@ An open `Dialog` takes the focus and keeps the keys inside it until it closes. O
 
 An app with `mouse: true` takes the mouse on the alternate screen. A click focuses the part under it: it picks a `Listbox` item, checks a `CheckboxGroup` item, opens a tab, picks a `Table` row, and puts an `Input` or `Textarea` cursor where it lands.
 
+`mouse: { motion: false }` asks for clicks and the wheel only. Pointer moves and drags don't arrive, so the terminal's own text selection keeps working without Shift held. `mouse: true` reports moves too, and most terminals then select text only with Shift held.
+
+```ts
+import { createTestApp, Listbox } from "tui"
+
+const items = ["apple", "banana", "cherry"].map((value) => ({ value, label: value }))
+
+const app = createTestApp({
+  columns: 20,
+  rows: 3,
+  mouse: { motion: false },
+  view: (frame) => Listbox.Root(frame, { items }, (root) => Listbox.Content(root, frame.rect)),
+})
+
+app.click(1, 1)
+console.log(app.screen().join("\n"))
+```
+
 The wheel is its own input, not the arrow keys. It scrolls the nearest scrollable part under the pointer: a `ScrollArea`, `Listbox`, `Table`, or `Tree`. A report moves the view 3 rows; `wheelRows` on the app or on a `ScrollArea` sets another count. The highlight and the selection stay where they were. When that part is already at an end, the report bubbles to the scrollable part around it. A component given `wheelAsArrows` moves its highlight one row a report, as the arrow keys would, and the app's `wheelAsArrows` does that for every part.
 
 ```ts
@@ -190,7 +208,7 @@ app.click(5, 1)
 console.log(app.screen().join("\n"))
 ```
 
-While an app has the mouse, most terminals select text only with Shift held.
+With `mouse: true`, most terminals select text only with Shift held. `{ motion: false }` leaves the terminal's selection alone.
 
 ## Held keys
 
