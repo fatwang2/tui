@@ -7,6 +7,36 @@ const rect = (columns: number, rows = 4): Rect => ({ x: 0, y: 0, columns, rows }
 const sizes = (parts: Rect[], direction: "rows" | "columns") =>
   parts.map((part) => (direction === "rows" ? part.rows : part.columns))
 
+/** The numeric split before constraint sizes: the last share took the rounding. */
+function legacySizes(total: number, parts: readonly number[], gap = 0) {
+  let fixed = gap * Math.max(0, parts.length - 1)
+  let shares = 0
+  for (const size of parts) {
+    if (size >= 0) {
+      fixed += size
+    } else {
+      shares -= size
+    }
+  }
+  const left = Math.max(0, total - fixed)
+  const out: number[] = []
+  let at = 0
+  let given = 0
+  parts.forEach((size, index) => {
+    let length = size >= 0 ? size : Math.floor((left * -size) / Math.max(1, shares))
+    if (size < 0) {
+      given += length
+      if (parts.slice(index + 1).every((later) => later >= 0)) {
+        length += left - given
+      }
+    }
+    length = Math.max(0, Math.min(length, total - at))
+    out.push(length)
+    at += length + gap
+  })
+  return out
+}
+
 test("percent, min and max keep a sidebar in range while the content fills the rest", () => {
   for (const width of [80, 40, 200]) {
     const [sidebar, content] = split(rect(width), "columns", [
@@ -77,7 +107,12 @@ test("gaps are taken out before the parts are measured", () => {
   assert.deepEqual([left.x, left.columns, right.x, right.columns], [0, 4, 6, 4])
   const [fixed, rest] = split(rect(10), "columns", [{ cells: 2 }, { grow: 1 }], 3)
   assert.deepEqual([fixed.columns, rest.x, rest.columns], [2, 5, 5])
-  const [first, second, third] = split(rect(3), "columns", [1, 1, 1], 1)
+  const [first, second, third] = split(
+    rect(3),
+    "columns",
+    [{ cells: 1 }, { cells: 1 }, { cells: 1 }],
+    1,
+  )
   assert.deepEqual(sizes([first, second, third], "columns"), [1, 0, 0])
 })
 
@@ -94,12 +129,54 @@ test("a rect too small for its sizes gives zero-size parts, never negative ones"
 })
 
 test("the numeric forms keep their old results", () => {
-  assert.deepEqual(sizes(split(rect(9), "columns", [3, -1, -2]), "columns"), [3, 2, 4])
-  assert.deepEqual(sizes(split(rect(5), "columns", [1, -1, 1]), "columns"), [1, 3, 1])
-  assert.deepEqual(sizes(split(rect(10), "columns", [-1, -1, -1]), "columns"), [3, 3, 4])
-  assert.deepEqual(sizes(split(rect(7), "columns", [2, 5, 5]), "columns"), [2, 5, 0])
+  const cases: [number, number[], number[], number?][] = [
+    [9, [-8, -1, -1], [7, 0, 2]],
+    [9, [-1, -1, -1], [3, 3, 3]],
+    [10, [-1, -1, -1], [3, 3, 4]],
+    [10, [-1, 5, -1], [2, 5, 3]],
+    [10, [-2, -1], [6, 4]],
+    [5, [0, -1, -1], [0, 2, 3]],
+    [1, [-1, -1], [0, 1]],
+    [3, [10, -1], [3, 0]],
+    [9, [3, -1, -2], [3, 2, 4]],
+    [5, [1, -1, 1], [1, 3, 1]],
+    [7, [2, 5, 5], [2, 5, 0]],
+    [10, [-8, -1, -1], [6, 0, 2], 1],
+  ]
+  for (const [total, parts, expected, gap] of cases) {
+    assert.deepEqual(
+      sizes(split(rect(total), "columns", parts, gap), "columns"),
+      expected,
+      `${JSON.stringify(parts)} in ${total} with gap ${gap ?? 0}`,
+    )
+  }
   const [sidebar, content] = split(rect(40), "columns", [24, -1], 1)
   assert.deepEqual([sidebar.x, sidebar.columns, content.x, content.columns], [0, 24, 25, 15])
+})
+
+test("every small numeric split matches the old last-share results", () => {
+  const values = [-4, -3, -1, 0, 1, 3, 5]
+  const cases: number[][] = []
+  for (const first of values) {
+    cases.push([first])
+    for (const second of values) {
+      cases.push([first, second])
+      for (const third of values) {
+        cases.push([first, second, third])
+      }
+    }
+  }
+  for (const total of [0, 1, 2, 3, 4, 5, 7, 9, 11, 13]) {
+    for (const gap of [0, 1, 2]) {
+      for (const parts of cases) {
+        assert.deepEqual(
+          sizes(split(rect(total), "columns", parts, gap), "columns"),
+          legacySizes(total, parts, gap),
+          `${JSON.stringify(parts)} in ${total} with gap ${gap}`,
+        )
+      }
+    }
+  }
 })
 
 test("grow parts share the rest and respect their limits", () => {

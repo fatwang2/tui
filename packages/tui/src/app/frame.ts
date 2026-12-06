@@ -242,31 +242,96 @@ function growParts(parts: SplitPart[], amount: number) {
       weights += part.weight
     }
     let given = 0
+    let capped = false
     for (const part of active) {
       const share = Math.floor((pool * part.weight) / weights)
-      const take = Math.max(0, Math.min(share, part.max - part.size))
+      const room = part.max - part.size
+      if (share > room) {
+        capped = true
+      }
+      const take = Math.max(0, Math.min(share, room))
       part.size += take
       given += take
     }
     pool -= given
     active = active.filter((part) => part.size < part.max)
-    // A cell the floors left over goes to the last part with room, as the last share did.
-    if (given === 0 && active.length > 0) {
-      active[active.length - 1].size++
-      pool--
+    // Without a limit, what the floors left over is rounding: the last share takes it, as
+    // negative sizes always did. A capped share goes back around to the others.
+    if (pool > 0 && active.length > 0 && !capped) {
+      const last = active[active.length - 1]
+      const take = Math.min(pool, last.max - last.size)
+      last.size += take
+      pool -= take
       active = active.filter((part) => part.size < part.max)
     }
   }
+}
+
+function numericSizes(sizes: readonly SplitSize[]) {
+  for (const size of sizes) {
+    if (typeof size !== "number") {
+      return false
+    }
+  }
+  return true
+}
+
+/** The numeric split as it was: a share of what's left, and the last share takes the rounding. */
+function splitNumbers(
+  rect: Rect,
+  direction: "rows" | "columns",
+  sizes: readonly SplitSize[],
+  gap: number,
+) {
+  const total = direction === "rows" ? rect.rows : rect.columns
+  let fixed = gap * Math.max(0, sizes.length - 1)
+  let shares = 0
+  for (const size of sizes) {
+    if (typeof size !== "number") {
+      continue
+    }
+    if (size >= 0) {
+      fixed += size
+    } else {
+      shares -= size
+    }
+  }
+  const left = Math.max(0, total - fixed)
+  const out: Rect[] = []
+  let at = 0
+  let given = 0
+  sizes.forEach((value, index) => {
+    const size = typeof value === "number" ? value : 0
+    let length = size >= 0 ? size : Math.floor((left * -size) / Math.max(1, shares))
+    if (size < 0) {
+      given += length
+      if (sizes.slice(index + 1).every((later) => typeof later === "number" && later >= 0)) {
+        length += left - given
+      }
+    }
+    length = Math.max(0, Math.min(length, total - at))
+    out.push(
+      direction === "rows"
+        ? { x: rect.x, y: rect.y + at, columns: rect.columns, rows: length }
+        : { x: rect.x + at, y: rect.y, columns: length, rows: rect.rows },
+    )
+    at += length + gap
+  })
+  return out
 }
 
 /**
  * Splits a rect into rows or columns. A positive number is that many cells; a negative number is a
  * share of what's left; an object sets `cells`, `percent`, `min`, `max` and `grow`. Gaps are taken
  * out first, then cells, then percentages of the space left, then grow shares divide the rest.
- * Limits clamp each part, and the last parts shrink so the result never exceeds the rect.
+ * Limits clamp each part, and the last parts shrink so the result never exceeds the rect. Numbers
+ * alone keep the original split, where the last share takes the rounding.
  * @experimental
  */
 function split(rect: Rect, direction: "rows" | "columns", sizes: readonly SplitSize[], gap = 0) {
+  if (numericSizes(sizes)) {
+    return splitNumbers(rect, direction, sizes, gap)
+  }
   const total = direction === "rows" ? rect.rows : rect.columns
   const available = Math.max(0, total - gap * Math.max(0, sizes.length - 1))
   const parts = sizes.map(resolveSize)
