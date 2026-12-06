@@ -35,6 +35,27 @@ afterEach(async () => {
 })
 
 describe("command toggle", () => {
+  test("keeps only the visible command selectable", async () => {
+    const container = await mount()
+    const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]')
+    const humans = container.querySelector('[data-command="For humans"]')
+    const agents = container.querySelector('[data-command="For agents"]')
+
+    expect(humans?.className).not.toContain("select-none")
+    expect(humans?.className).not.toContain("pointer-events-none")
+    expect(agents?.className).toContain("select-none")
+    expect(agents?.className).toContain("pointer-events-none")
+
+    await act(async () => {
+      radios[1]?.click()
+    })
+
+    expect(agents?.className).not.toContain("select-none")
+    expect(agents?.className).not.toContain("pointer-events-none")
+    expect(humans?.className).toContain("select-none")
+    expect(humans?.className).toContain("pointer-events-none")
+  })
+
   test("shows the chosen command and copies it", async () => {
     const writes: string[] = []
     Object.defineProperty(navigator, "clipboard", {

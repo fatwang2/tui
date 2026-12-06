@@ -95,7 +95,9 @@ export function CommandToggle() {
             <code
               aria-hidden={picked === option.label ? undefined : true}
               className={`absolute inset-0 whitespace-nowrap text-[10px] leading-5 min-[360px]:text-[11px] text-gray-1000 transition-opacity duration-150 ease-out motion-reduce:transition-none sm:text-[13px] md:text-[15px] md:leading-6 lg:text-[17px] ${
-                picked === option.label ? "opacity-100" : "opacity-0"
+                picked === option.label
+                  ? "opacity-100"
+                  : "pointer-events-none opacity-0 select-none"
               }`}
               data-command={option.label}
               key={option.label}
