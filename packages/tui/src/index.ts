@@ -87,7 +87,18 @@ export {
 export { clusterAt, clusterEnd, clusterWidth, truncate, widthOf, wrap } from "./text/text.ts"
 export { codePointWidth, isPictographic } from "./text/width.ts"
 export { unicodeVersion } from "./text/width-data.ts"
-export { center, type Frame, inset, paint, split, text } from "./app/frame.ts"
+export {
+  align,
+  type Align,
+  center,
+  type Frame,
+  inset,
+  paint,
+  split,
+  type SplitSize,
+  type SplitSizeOptions,
+  text,
+} from "./app/frame.ts"
 export { type AppAgent, type AppOptions, createTestApp, runApp, type TestCell } from "./app/app.ts"
 export { defaultTheme, mergeStyles, type Theme } from "./app/theme.ts"
 export {
@@ -121,6 +132,13 @@ export { createMarkdown, drawLines, type Line, type Span } from "./markdown/mark
 export { CheckboxGroup, type CheckboxGroupProps } from "./components/checkbox-group.ts"
 export { Tabs, type TabsProps } from "./components/tabs.ts"
 export { Table, type TableColumn, type TableProps, type TableRow } from "./components/table.ts"
+export {
+  flattenTree,
+  Tree,
+  type TreeItem,
+  type TreeProps,
+  type TreeRow,
+} from "./components/tree.ts"
 export { Button, type ButtonProps } from "./components/button.ts"
 export { RadioGroup, type RadioGroupProps } from "./components/radio-group.ts"
 export { Select, type SelectProps } from "./components/select.ts"

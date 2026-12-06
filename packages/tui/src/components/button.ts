@@ -5,6 +5,9 @@ import type { Key } from "../terminal/keys.ts"
 import { truncate } from "../text/text.ts"
 import { pressesKey, skippable } from "./control.ts"
 
+type ButtonState = Record<string, never>
+const EMPTY_STATE: ButtonState = {}
+
 /** @experimental */
 interface ButtonProps extends RootProps {
   /** Whether it takes keys and clicks. A disabled button draws muted and Tab skips it. */
@@ -20,7 +23,7 @@ interface ButtonProps extends RootProps {
  */
 const Button = definePrimitive({
   name: "button",
-  state: (_context: PrimitiveContext<ButtonProps>) => ({}),
+  state: (_context: PrimitiveContext<ButtonProps>) => EMPTY_STATE,
   api: (context) => ({
     /** Presses it, as Enter does. False when it's disabled or has no `onPress`. */
     press: () => {
