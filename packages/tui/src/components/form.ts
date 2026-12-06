@@ -9,8 +9,8 @@ import {
   type RootProps,
 } from "../primitive/primitive.ts"
 import type { Key } from "../terminal/keys.ts"
-import { Input } from "./input.ts"
-import { Textarea } from "./textarea.ts"
+import { Input, type InputProps } from "./input.ts"
+import { Textarea, type TextareaProps } from "./textarea.ts"
 
 /** A field a `Form` draws. @experimental */
 interface FormField {
@@ -343,7 +343,7 @@ const Form = definePrimitive({
           }
           const shown = message !== undefined && status.rows > 0
           const agent = privacyOf(content.props.agent, field.agent)
-          const props = {
+          const props: InputProps = {
             id: `${content.core.id}:${field.name}`,
             label: field.label ?? field.name,
             agent,
@@ -362,18 +362,20 @@ const Form = definePrimitive({
               key.name === "escape" && !key.ctrl && !key.alt ? content.api.cancel(key) : false,
           }
           if (field.type === "textarea") {
-            Textarea.Root(
-              frame,
-              { ...props, defaultValue: field.defaultValue, submitShortcut: "mod+enter" },
-              (root) => {
-                Textarea.Field(root, rect)
-                if (shown) {
-                  Textarea.Message(root, status)
-                }
-              },
-            )
+            const textarea: TextareaProps = {
+              ...props,
+              defaultValue: field.defaultValue,
+              submitShortcut: "mod+enter",
+            }
+            Textarea.Root(frame, textarea, (root) => {
+              Textarea.Field(root, rect)
+              if (shown) {
+                Textarea.Message(root, status)
+              }
+            })
           } else {
-            Input.Root(frame, { ...props, defaultValue: field.defaultValue }, (root) => {
+            const input: InputProps = { ...props, defaultValue: field.defaultValue }
+            Input.Root(frame, input, (root) => {
               Input.Field(root, rect)
               if (shown) {
                 Input.Message(root, status)
