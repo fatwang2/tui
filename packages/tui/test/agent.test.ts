@@ -167,3 +167,79 @@ test("the tools are snapshot and act", () => {
     ["snapshot", "act"],
   )
 })
+
+test("a component ref that matches another component's part id never delegates to it", () => {
+  const state = { allowed: "", denied: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      // The denied component's part id is "safe/field".
+      Input.Root(
+        frame,
+        {
+          id: "safe",
+          label: "Denied",
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+        },
+        (root) => Input.Field(root, top),
+      )
+      // Its id is the denied component's part id.
+      Input.Root(
+        frame,
+        {
+          id: "safe/field",
+          label: "Allowed",
+          value: state.allowed,
+          onValueChange: (value) => (state.allowed = value),
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const agent = createAgent(app, { allow: (action) => action.ref !== "safe" })
+  const result = agent.act({ steps: [{ ref: "safe/field", action: "type", args: ["ok"] }] })
+  assert.equal(result.ok, true, result.error)
+  assert.equal(state.allowed, "ok")
+  assert.equal(state.denied, "")
+  assert.equal(app.focused(), "safe/field/field")
+})
+
+test("an agent rejects a name that matches two components", () => {
+  const values = { one: "", two: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "one",
+          label: "Field",
+          value: values.one,
+          onValueChange: (value) => (values.one = value),
+        },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "two",
+          label: "Field",
+          value: values.two,
+          onValueChange: (value) => (values.two = value),
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const result = createAgent(app).act({
+    steps: [{ ref: "Field", action: "type", args: ["x"] }],
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, 'Field type: ambiguous "Field"')
+  assert.deepEqual(values, { one: "", two: "" })
+})

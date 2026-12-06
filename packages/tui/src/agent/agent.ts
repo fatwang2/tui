@@ -97,6 +97,16 @@ function redact(state: Record<string, AgentValue>) {
   return out
 }
 
+function actionFor(entry: AgentEntry, step: AgentStep): AgentAction {
+  return {
+    ref: entry.ref,
+    component: entry.component,
+    label: entry.label,
+    action: step.action,
+    args: step.args,
+  }
+}
+
 function describe(entry: AgentEntry, focused: string): AgentComponent {
   const description = entry.describe()
   return {
@@ -152,8 +162,37 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     )
   }
 
+  /**
+   * The component a step names, by its ref or label. "ambiguous" when a ref and a label, or two
+   * labels, name different components.
+   */
+  function resolve(ref: string) {
+    const list = entries()
+    const exact = list.filter((entry) => entry.ref === ref)
+    const labels = list.filter((entry) => entry.label === ref)
+    if (exact.length > 1 || labels.length > 1) {
+      return "ambiguous"
+    }
+    const byRef = exact[0]
+    if (byRef) {
+      return labels.some((entry) => entry.ref !== byRef.ref) ? "ambiguous" : byRef
+    }
+    return labels[0] ?? null
+  }
+
+  /** The listed component that has the keys now. */
+  function receiving() {
+    const ref = focusedRef()
+    return entries().find((entry) => entry.ref === ref) ?? null
+  }
+
+  /**
+   * Moves the focus to a component's own part: a part id that matches another component's ref
+   * never shadows it.
+   */
   function focus(entry: AgentEntry) {
-    if (!app.frame.focus(entry.ref)) {
+    const part = app.frame.focusables.find((item) => item.root === entry.ref && !item.disabled)
+    if (!part || !app.frame.focus(part.id)) {
       return `${entry.ref} takes no keys`
     }
     app.settle()
@@ -186,23 +225,30 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
         }) ?? true
       return allowed ? keys(step) : "refused"
     }
-    const entry = find(step.ref)
+    const entry = resolve(step.ref)
+    if (entry === "ambiguous") {
+      return `ambiguous "${step.ref}"`
+    }
     if (!entry) {
       return `no component "${step.ref}"`
     }
-    const action: AgentAction = {
-      ref: entry.ref,
-      component: entry.component,
-      label: entry.label,
-      action: step.action,
-      args: step.args,
-    }
+    const action = actionFor(entry, step)
     if (options.allow && !options.allow(action)) {
       return "refused"
     }
     if (BUILT_IN.includes(step.action)) {
       const focused = focus(entry)
-      return focused || step.action === "focus" ? focused : keys(step)
+      if (focused) {
+        return focused
+      }
+      // The focus may have gone to another component: judge the one that gets the keys.
+      const actual = receiving()
+      if (actual && actual.ref !== entry.ref) {
+        if (options.allow && !options.allow(actionFor(actual, step))) {
+          return "refused"
+        }
+      }
+      return step.action === "focus" ? "" : keys(step)
     }
     const actions = entry.describe().actions
     const call = actions[step.action]
