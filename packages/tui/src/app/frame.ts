@@ -136,8 +136,11 @@ interface Frame {
   focusComponent: (id: string) => boolean
   /** @internal Holds focus callbacks until `flushFocus` delivers them. */
   holdFocus: (held: boolean) => void
-  /** @internal Delivers the pending focus callbacks: true when there was one. */
-  flushFocus: () => boolean
+  /**
+   * @internal Delivers the pending focus callbacks: true when there was one. With `allowed`, a
+   * receiver whose root it refuses gets no callbacks.
+   */
+  flushFocus: (allowed?: (root: string) => boolean) => boolean
 }
 
 let serials = 0

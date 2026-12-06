@@ -296,28 +296,39 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
             return focused
           }
           const approved = new Set([entry.ref])
-          for (let hops = 0; hops <= FOCUS_HOPS; hops++) {
-            const delivered = app.frame.flushFocus()
-            app.settle()
-            const receiver = focusedRoot()
-            if (receiver === entry.ref) {
-              return ""
+          const mayTake = (root: string) => root === entry.ref || permitted(root, step, approved)
+          const restore = () => {
+            // Put the focus back before a redirected receiver hears about it.
+            if (!app.frame.focus(before)) {
+              app.frame.focusComponent(entry.ref)
             }
-            if (!permitted(receiver, step, approved)) {
-              // Put the focus back before the redirected receiver hears about it.
-              if (!app.frame.focus(before)) {
-                app.frame.focusComponent(entry.ref)
-              }
+          }
+          let flushes = 0
+          while (true) {
+            const receiver = focusedRoot()
+            if (receiver !== entry.ref && !mayTake(receiver)) {
+              restore()
               return "refused"
             }
-            if (!delivered) {
+            if (receiver === entry.ref && flushes > 0) {
               return ""
             }
+            if (flushes >= FOCUS_HOPS) {
+              restore()
+              return "refused"
+            }
+            const delivered = app.frame.flushFocus(mayTake)
+            app.settle()
+            if (!delivered) {
+              const current = focusedRoot()
+              if (current !== entry.ref && !mayTake(current)) {
+                restore()
+                return "refused"
+              }
+              return ""
+            }
+            flushes++
           }
-          if (!app.frame.focus(before)) {
-            app.frame.focusComponent(entry.ref)
-          }
-          return "refused"
         } finally {
           app.frame.holdFocus(false)
         }

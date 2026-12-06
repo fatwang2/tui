@@ -561,3 +561,101 @@ test("a focus step follows a two-hop redirect and refuses the denied end", () =>
   assert.equal(deniedFocus, 0)
   assert.equal(app.focused(), "start/field")
 })
+
+function drawRedirect(move: "frame" | "app", hidden: boolean) {
+  let deniedFocus = 0
+  const state = { denied: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 3,
+    view: (frame) => {
+      const [first, second, third] = split(frame.rect, "rows", [1, 1, -1])
+      Input.Root(frame, { id: "start" }, (root) => Input.Field(root, first))
+      Input.Root(frame, { id: "allowed" }, (root) => Input.Field(root, second))
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          agent: hidden ? "hidden" : undefined,
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+          onFocus: () => {
+            deniedFocus++
+            state.denied = "focused"
+          },
+        },
+        (root) => Input.Field(root, third),
+      )
+      if (frame.focused === "allowed/field") {
+        if (move === "frame") {
+          frame.focus("denied")
+        } else {
+          app.focus("denied")
+        }
+      }
+    },
+  })
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "focus", args: [] }],
+  })
+  return { app, result, state, deniedFocus }
+}
+
+for (const move of ["frame", "app"] as const) {
+  for (const hidden of [false, true]) {
+    test(`a focus step refuses a draw-time ${move}.focus redirect (${hidden ? "hidden" : "visible"})`, () => {
+      const { app, result, state, deniedFocus } = drawRedirect(move, hidden)
+      assert.equal(result.ok, false)
+      assert.equal(result.error, "allowed focus: refused")
+      assert.equal(deniedFocus, 0)
+      assert.equal(state.denied, "")
+      assert.equal(app.focused(), "start/field")
+    })
+  }
+}
+
+test("a focus step follows exactly eight redirect callbacks", () => {
+  const focusedCounts: number[] = Array.from({ length: 10 }, () => 0)
+  let deniedFocus = 0
+  const app = createTestApp({
+    columns: 20,
+    rows: 12,
+    view: (frame) => {
+      Input.Root(frame, { id: "start" }, (root) =>
+        Input.Field(root, { ...frame.rect, y: 0, rows: 1 }),
+      )
+      for (let index = 0; index < 10; index++) {
+        Input.Root(
+          frame,
+          {
+            id: `a${index}`,
+            onFocus: () => {
+              focusedCounts[index]++
+              app.focus(index < 9 ? `a${index + 1}` : "denied")
+            },
+          },
+          (root) => Input.Field(root, { ...frame.rect, y: index + 1, rows: 1 }),
+        )
+      }
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          onFocus: () => {
+            deniedFocus++
+          },
+        },
+        (root) => Input.Field(root, { ...frame.rect, y: 11, rows: 1 }),
+      )
+    },
+  })
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "a0", action: "focus", args: [] }],
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, "a0 focus: refused")
+  // Eight redirects run: a0 through a7. a8 and the denied end are never delivered.
+  assert.deepEqual(focusedCounts, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0])
+  assert.equal(deniedFocus, 0)
+  assert.equal(app.focused(), "start/field")
+})

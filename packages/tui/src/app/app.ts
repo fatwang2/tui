@@ -260,10 +260,13 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
   }
 
   /** Calls `onBlur` and `onFocus` once, when the focused part changed: true when it did. */
-  function deliverFocus() {
+  function deliverFocus(allowed?: (root: string) => boolean) {
     const next = frame.focusables.find((item) => item.id === frame.focused) ?? null
     if ((next?.id ?? "") === (focusHeard?.id ?? "")) {
       focusHeard = next
+      return false
+    }
+    if (next && allowed && !allowed(next.root)) {
       return false
     }
     const reason = next ? focusReason : "removed"
