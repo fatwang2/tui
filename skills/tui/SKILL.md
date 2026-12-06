@@ -9,7 +9,23 @@ tui is a TypeScript library for terminal apps. An app is plain state plus a `vie
 
 ## Set up a project
 
-Run `npx tui` with no arguments to open an interactive launcher for the examples. Run `npx tui init [dir]` to create a project, and `npx tui init [dir] --example <name>` to start from one example. Then run the app with `node app.ts`.
+The `tui` command runs the examples and scaffolds projects. It does not run your app, and it does not change the library's exports.
+
+```console
+$ npx tui                 # choose an example to run
+$ npx tui hello           # run one example
+$ npx tui init my-app     # create a project
+$ npx tui init my-app --example dashboard
+$ npx tui --help
+```
+
+`npx tui init [dir]` writes `app.ts` and `package.json` with `tui` and `scriptc` as dependencies. With no directory it writes to the current one. `--example <name>` starts from one example. After `init`, install and run the project:
+
+```console
+$ cd my-app
+$ npm install
+$ npm run dev
+```
 
 To add tui to an existing project, install the packages:
 
@@ -242,6 +258,10 @@ Use `widthOf`, `truncate`, and `wrap` from tui for display width. A wide charact
 import { confirm, multiselect, progress, select, spinner, text } from "tui/prompt"
 
 const name = await text({ message: "Project name", placeholder: "my-app" })
+if (name === null) {
+  process.exit(130)
+}
+
 const template = await select({
   message: "Template",
   items: [
@@ -249,6 +269,10 @@ const template = await select({
     { value: "api", label: "API" },
   ],
 })
+if (template === null) {
+  process.exit(130)
+}
+
 const features = await multiselect({
   message: "Features",
   items: [
@@ -257,9 +281,12 @@ const features = await multiselect({
   ],
   required: true,
 })
-const install = await confirm({ message: "Install dependencies?" })
+if (features === null) {
+  process.exit(130)
+}
 
-if (name === null || template === null || features === null || install === null) {
+const install = await confirm({ message: "Install dependencies?" })
+if (install === null) {
   process.exit(130)
 }
 
@@ -273,7 +300,7 @@ upload.update(10)
 upload.stop("Uploaded")
 ```
 
-- Every prompt resolves with its answer, or `null` when it is canceled with Ctrl+C or Escape.
+- Every prompt resolves with its answer, or `null` when it is canceled with Ctrl+C or Escape. Check each answer before starting the next prompt, so a cancel stops the flow.
 - `text` takes `validate`, `select` and `multiselect` take `visible` (7 by default), `multiselect` takes `required`, and `confirm` takes `defaultValue` (true by default).
 - Prompts draw on `process.stdout` by default. Pass `output: process.stderr` to keep stdout clean for data another program reads. Pass `input` to read from another stream.
 - `spinner` and `progress` return `update`, `stop`, and `fail`. A prompt that reads a stream which is not a terminal reads one answer per line.
