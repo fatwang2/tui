@@ -88,6 +88,8 @@ interface AgentResult {
 
 const REDACTED = "[redacted]"
 const BUILT_IN = ["focus", "press", "type"]
+// How many focus callbacks a focus step follows before it gives up and refuses.
+const FOCUS_HOPS = 8
 
 function redact(state: Record<string, AgentValue>) {
   const out: Record<string, AgentValue> = {}
@@ -283,21 +285,46 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
       return "refused"
     }
     if (BUILT_IN.includes(step.action)) {
-      const before = app.frame.focused
+      if (step.action === "focus") {
+        // Hold the focus callbacks so a redirect through `app.focus` or `frame.focus` can't
+        // deliver them before the receiver is judged. Follow the redirects one hop at a time.
+        const before = app.frame.focused
+        app.frame.holdFocus(true)
+        try {
+          const focused = focus(entry)
+          if (focused) {
+            return focused
+          }
+          const approved = new Set([entry.ref])
+          for (let hops = 0; hops <= FOCUS_HOPS; hops++) {
+            const delivered = app.frame.flushFocus()
+            app.settle()
+            const receiver = focusedRoot()
+            if (receiver === entry.ref) {
+              return ""
+            }
+            if (!permitted(receiver, step, approved)) {
+              // Put the focus back before the redirected receiver hears about it.
+              if (!app.frame.focus(before)) {
+                app.frame.focusComponent(entry.ref)
+              }
+              return "refused"
+            }
+            if (!delivered) {
+              return ""
+            }
+          }
+          if (!app.frame.focus(before)) {
+            app.frame.focusComponent(entry.ref)
+          }
+          return "refused"
+        } finally {
+          app.frame.holdFocus(false)
+        }
+      }
       const focused = focus(entry)
       if (focused) {
         return focused
-      }
-      if (step.action === "focus") {
-        const receiver = focusedRoot()
-        if (receiver === entry.ref || permitted(receiver, step, new Set([entry.ref]))) {
-          return ""
-        }
-        // Put the focus back before the redirected receiver hears about it.
-        if (!app.frame.focus(before)) {
-          app.frame.focusComponent(entry.ref)
-        }
-        return "refused"
       }
       // Focus can move between keys: judge the component that takes each one.
       return deliver(step, new Set([entry.ref]))

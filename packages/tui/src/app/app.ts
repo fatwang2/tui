@@ -177,6 +177,10 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
 
   frame.focus = focus
   frame.focusComponent = focusComponent
+  frame.holdFocus = (held) => {
+    focusHeld = held
+  }
+  frame.flushFocus = deliverFocus
 
   function draw() {
     const now = clock()
@@ -187,6 +191,9 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
 
   // Why the focus last moved, for the next `onFocus` and `onBlur`.
   let focusReason = "auto"
+  // Whether focus callbacks wait for `flushFocus`: an agent's focus step holds them until it
+  // knows the receiver.
+  let focusHeld = false
   // The part whose `onFocus` last heard about it, kept for its `onBlur` after it goes.
   let focusHeard: Focusable | null = null
   // The focus saved by each open trap, outermost first.
@@ -252,12 +259,12 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     )
   }
 
-  /** Calls `onBlur` and `onFocus` once, when the focused part changed. */
+  /** Calls `onBlur` and `onFocus` once, when the focused part changed: true when it did. */
   function deliverFocus() {
     const next = frame.focusables.find((item) => item.id === frame.focused) ?? null
     if ((next?.id ?? "") === (focusHeard?.id ?? "")) {
       focusHeard = next
-      return
+      return false
     }
     const reason = next ? focusReason : "removed"
     if (focusHeard) {
@@ -268,6 +275,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     }
     focusHeard = next
     focusReason = "auto"
+    return true
   }
 
   function compose() {
@@ -356,7 +364,9 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       compose()
       return
     }
-    deliverFocus()
+    if (!focusHeld) {
+      deliverFocus()
+    }
   }
 
   /**

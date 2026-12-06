@@ -134,6 +134,10 @@ interface Frame {
   focus: (id: string) => boolean
   /** @internal Moves the focus to a component's own part by the component's id. */
   focusComponent: (id: string) => boolean
+  /** @internal Holds focus callbacks until `flushFocus` delivers them. */
+  holdFocus: (held: boolean) => void
+  /** @internal Delivers the pending focus callbacks: true when there was one. */
+  flushFocus: () => boolean
 }
 
 let serials = 0
@@ -175,6 +179,8 @@ function createFrame(
     redraw,
     focus: () => false,
     focusComponent: () => false,
+    holdFocus: () => {},
+    flushFocus: () => false,
   }
 }
 
