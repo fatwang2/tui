@@ -49,18 +49,25 @@ describe("command toggle", () => {
 
     const container = await mount()
     const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]')
-    const commands = container.querySelectorAll("code")
+    const commands = container.querySelectorAll("[data-command]")
     const group = container.querySelector('[role="radiogroup"]')
+    const width = container.querySelector("[data-command-width]")
     const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy command"]')
 
     expect(group?.getAttribute("aria-label")).toBe("Command type")
     expect(radios).toHaveLength(2)
+    expect(radios[0]?.value).toBe("For humans")
+    expect(radios[1]?.value).toBe("For agents")
     expect(radios[0]?.checked).toBe(true)
     expect(radios[1]?.checked).toBe(false)
+    expect(width?.className).toContain("duration-200")
+    expect(width?.className).toContain("motion-reduce:transition-none")
     expect(commands[0]?.textContent).toBe(install)
     expect(commands[0]?.getAttribute("aria-hidden")).toBeNull()
+    expect(commands[0]?.className).toContain("opacity-100")
     expect(commands[1]?.textContent).toBe(skill)
     expect(commands[1]?.getAttribute("aria-hidden")).toBe("true")
+    expect(commands[1]?.className).toContain("opacity-0")
 
     await act(async () => {
       radios[1]?.click()
@@ -69,7 +76,9 @@ describe("command toggle", () => {
     expect(radios[0]?.checked).toBe(false)
     expect(radios[1]?.checked).toBe(true)
     expect(commands[0]?.getAttribute("aria-hidden")).toBe("true")
+    expect(commands[0]?.className).toContain("opacity-0")
     expect(commands[1]?.getAttribute("aria-hidden")).toBeNull()
+    expect(commands[1]?.className).toContain("opacity-100")
 
     await act(async () => {
       copy?.click()

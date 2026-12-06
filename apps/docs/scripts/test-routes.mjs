@@ -76,6 +76,9 @@ try {
   for (const command of ["npm install tui", "npx skills add vercel-labs/tui"]) {
     assert.ok(homeHtml.includes(command), `homepage shows ${command}`)
   }
+  for (const label of ["For humans", "For agents"]) {
+    assert.ok(homeHtml.includes(label), `homepage shows the ${label} tab`)
+  }
   assert.match(homeHtml, /role="radiogroup"/)
   assert.match(homeHtml, /aria-label="Command type"/)
   const radios = [...homeHtml.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((match) => match[0])

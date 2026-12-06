@@ -173,11 +173,8 @@ export default function HomePage() {
               <span className="text-gray-1000">Starts in ~2 ms. Agent-native.</span> Up to 80×
               faster, 50× smaller, 20× less memory than Node.
             </p>
-            <div className="mt-6 flex flex-col items-start gap-3">
+            <div className="mt-6">
               <CommandToggle />
-              <Link className={pill} href="/docs" prefetch={true}>
-                Read the docs
-              </Link>
             </div>
           </div>
         </div>
