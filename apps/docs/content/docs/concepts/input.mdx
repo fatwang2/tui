@@ -139,7 +139,7 @@ An open `Dialog` takes the focus and keeps the keys inside it until it closes. O
 
 An app with `mouse: true` takes the mouse on the alternate screen. A click focuses the part under it: it picks a `Listbox` item, checks a `CheckboxGroup` item, opens a tab, picks a `Table` row, and puts an `Input` or `Textarea` cursor where it lands.
 
-`mouse: { motion: false }` asks for clicks and the wheel only. Pointer moves and drags don't arrive, so the terminal's own text selection keeps working without Shift held. `mouse: true` reports moves too, and most terminals then select text only with Shift held.
+`mouse: { motion: false }` asks for clicks and the wheel only: pointer moves and drags don't arrive. It doesn't hand the mouse back to the terminal. While any mouse reporting is on, xterm, Ghostty, kitty, and WezTerm select text while you hold Shift, and iTerm2 while you hold Option; some terminals let you change that key. `mouse: true` also reports moves, for hover and drag handling.
 
 ```ts
 import { createTestApp, Listbox } from "tui"
@@ -208,7 +208,7 @@ app.click(5, 1)
 console.log(app.screen().join("\n"))
 ```
 
-With `mouse: true`, most terminals select text only with Shift held. `{ motion: false }` leaves the terminal's selection alone.
+While the app has the mouse, selecting text needs the terminal's override key. `{ motion: false }` doesn't change that.
 
 ## Held keys
 

@@ -56,7 +56,8 @@ interface PixelSize {
 interface MouseOptions {
   /**
    * Whether pointer motion and drags arrive as `mouse` keys. True unless set; false reports
-   * clicks and the wheel only, so the terminal's own selection keeps working.
+   * clicks and the wheel only. The terminal still captures the mouse, so selecting text needs
+   * its override key: Shift in most terminals, Option in iTerm2.
    */
   motion?: boolean
 }
@@ -98,8 +99,8 @@ interface TerminalOptions {
   /**
    * Asks for the mouse on the alternate screen: its buttons, moves and wheel, as `mouse` keys,
    * instead of the wheel scrolling as the arrow keys do. With `{ motion: false }`, only clicks
-   * and the wheel are reported, leaving the terminal's selection alone when the pointer moves.
-   * Inline, it's never asked for.
+   * and the wheel are reported; the terminal still captures the mouse, so selecting text needs
+   * its override key. Inline, it's never asked for.
    */
   mouse?: boolean | MouseOptions
   /**

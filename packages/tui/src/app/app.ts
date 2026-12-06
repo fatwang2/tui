@@ -83,9 +83,10 @@ interface AppOptions {
    * item, and `frame.pointer` follows it. The wheel scrolls the nearest scrollable part under it
    * (a `ScrollArea`, `Listbox`, `Table` or `Tree`), without moving the focus or the selection, and
    * bubbles to the scrollable part around it when it's at an end. What no part takes goes to
-   * `keys`, as a `mouse` key. With `{ motion: false }`, only clicks and the wheel are reported:
-   * pointer moves don't arrive, so the terminal's own selection keeps working without Shift.
-   * With `true`, moves and drags arrive too, and most terminals select text only with Shift held.
+   * `keys`, as a `mouse` key. With `{ motion: false }`, only clicks and the wheel are reported;
+   * pointer moves and drags don't arrive. Either way the terminal captures the mouse, so
+   * selecting text needs its override key: Shift in most terminals, Option in iTerm2. With
+   * `true`, moves and drags arrive too, for hover and drag handling.
    */
   mouse?: boolean | MouseOptions
   /**
