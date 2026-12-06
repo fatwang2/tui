@@ -77,7 +77,8 @@ test("the launcher shows groups, a detail pane, and where the selection is", () 
   assert.match(shown, /v\d+\.\d+\.\d+ · 43 examples/)
   assert.match(shown, /GRAPHICS/)
   assert.match(shown, /DASHBOARDS/)
-  assert.match(shown, /Type to filter/)
+  // The placeholder starts past the caret's cell, so the caret covers none of its letters.
+  assert.match(shown, /^ \/ {3}Type to filter/m)
   const first = examples[0]
   assert.ok(first)
   assert.ok(shown.includes(first.description.slice(0, 30)))

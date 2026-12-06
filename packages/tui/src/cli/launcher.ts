@@ -506,7 +506,8 @@ function createLauncher(
     const x = rect.x + 3
     const room = Math.max(0, rect.columns - 4)
     if (query === "") {
-      text(frame, x, rect.y, truncate("Type to filter", room), palette.faint)
+      // The caret has its own cell, so it covers none of the placeholder's letters.
+      text(frame, x + 2, rect.y, truncate("Type to filter", room - 2), palette.faint)
       frame.cursor = { x, y: rect.y }
       return
     }
