@@ -17,7 +17,7 @@ tui is a TypeScript library for terminal apps. `runApp` runs an app from a `view
 
 ## Installation
 
-Install with Node.js 24 or later and npm:
+tui is a library you import. It requires Node.js 24 or later. Install it with npm:
 
 ```console
 $ npm install tui
@@ -26,9 +26,29 @@ $ npm install -D scriptc
 
 Add `"type": "module"` to `package.json`, so `app.ts` runs as an ES module. Building a native executable needs clang and a linker. See the [Quick Start](https://tui-sdk.dev/docs/quick-start) for prerequisites.
 
+The `tui` command runs the repository's examples and scaffolds projects. It does not run your app, and it does not change the library's exports.
+
+Try the examples without a project:
+
+```console
+$ npx tui
+```
+
+Type to filter the list, choose an example with the arrow keys, and press Enter. In a terminal 96 columns or wider, the selected example runs in a pane beside the list. `npx tui hello` runs one directly.
+
+Start a project:
+
+```console
+$ npx tui init my-app
+$ cd my-app
+$ npm install
+```
+
+`npx tui init` writes `app.ts` and `package.json`, with `tui` and `scriptc` as dependencies. To start from an example, pass its name: `npx tui init my-app --example dashboard`.
+
 ## Build an app
 
-Create `app.ts`:
+`npx tui init` writes a small `app.ts` that draws a line with `runApp`. Replace it with this app to add a list:
 
 ```ts
 import { Listbox, runApp, split, text } from "tui"
@@ -71,6 +91,16 @@ The arrow keys move through the list, Enter picks a fruit, and Ctrl+C quits.
 ## Built for agents
 
 `tui/agent` is an MCP server that lets an agent read and act on a running app with `snapshot` and `act`. `createTestApp` runs an app with no terminal, so a test presses keys, types, clicks, and reads the screen back. See [Agents](https://tui-sdk.dev/docs/guides/agents) and [Testing](https://tui-sdk.dev/docs/guides/testing).
+
+## Agent skill
+
+Install the skill for coding agents:
+
+```console
+$ npx skills add vercel-labs/tui
+```
+
+The skill covers the app loop, components, keys, paste, mouse, layout, prompts, the agent server, and Node and scriptc builds.
 
 ## Examples
 
