@@ -108,11 +108,15 @@ const ScrollArea = definePrimitive({
       }
       const next = anchoredOffset(state.shown, state.shownTotal, count, rows, props.anchor ?? "top")
       if (next !== state.shown) {
-        state.offset.set(next, "follow", null)
-        state.shown = next
+        const accepted = state.offset.set(next, "follow", null)
+        // A controlled offset moves only when its owner passes the new row back; a canceled
+        // change leaves the view where it is.
+        if (accepted && state.offset.get() === next) {
+          state.shown = next
+        }
       }
       state.shownTotal = count
-      state.sticking = next >= limit
+      state.sticking = state.shown >= limit
     }
     /** The first row in view. */
     function current() {

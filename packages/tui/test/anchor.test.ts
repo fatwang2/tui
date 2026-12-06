@@ -180,3 +180,73 @@ test("the anchor keeps a list, table and tree view across content changes", () =
     "  Node 7",
   ])
 })
+
+test("a controlled anchor end view follows only the offset its owner passes", () => {
+  let lines = Array.from({ length: 20 }, (_, index) => `line ${index}`)
+  let offset = 10
+  const changes: { offset: number; reason: string }[] = []
+  const app = createTestApp({
+    columns: 12,
+    rows: 4,
+    view: (frame) =>
+      ScrollArea.Root(
+        frame,
+        {
+          lines,
+          offset,
+          anchor: "end",
+          onOffsetChange: (next, details) => changes.push({ offset: next, reason: details.reason }),
+        },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      ),
+  })
+  assert.deepEqual(text(app.screen()), ["line 10", "line 11", "line 12", "line 13"])
+  lines = [...Array.from({ length: 5 }, (_, index) => `new ${index}`), ...lines]
+  app.frame.redraw()
+  assert.deepEqual(
+    text(app.screen()),
+    ["line 5", "line 6", "line 7", "line 8"],
+    "the view follows the unchanged controlled offset",
+  )
+  assert.ok(
+    changes.some((change) => change.offset === 15 && change.reason === "follow"),
+    "the anchored row is reported",
+  )
+  offset = 15
+  app.frame.redraw()
+  assert.deepEqual(
+    text(app.screen()),
+    ["line 10", "line 11", "line 12", "line 13"],
+    "the same rows once the owner passes it",
+  )
+})
+
+test("a canceled follow leaves a controlled anchor end view where it is", () => {
+  let lines = Array.from({ length: 20 }, (_, index) => `line ${index}`)
+  let heard = 0
+  const app = createTestApp({
+    columns: 12,
+    rows: 4,
+    view: (frame) =>
+      ScrollArea.Root(
+        frame,
+        {
+          lines,
+          offset: 10,
+          anchor: "end",
+          onOffsetChange: (next, details) => {
+            heard++
+            details.cancel()
+          },
+        },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      ),
+  })
+  assert.deepEqual(text(app.screen()), ["line 10", "line 11", "line 12", "line 13"])
+  lines = [...Array.from({ length: 5 }, (_, index) => `new ${index}`), ...lines]
+  app.frame.redraw()
+  assert.deepEqual(text(app.screen()), ["line 5", "line 6", "line 7", "line 8"])
+  assert.equal(heard, 1, "the follow is reported once")
+  app.frame.redraw()
+  assert.equal(heard, 1, "and not again")
+})
