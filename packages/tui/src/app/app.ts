@@ -681,14 +681,14 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
         }
         if (region.wheel?.(item) || region.mouse?.(item)) {
           frame.redraw()
-          return true
+          return COMPONENT
         }
       }
       if (!trapping && options.keys?.(item, frame)) {
         frame.redraw()
-        return true
+        return APP
       }
-      return false
+      return UNHANDLED
     }
     for (let index = regions.length - 1; index >= 0; index--) {
       const region = regions[index]

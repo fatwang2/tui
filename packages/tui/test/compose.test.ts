@@ -48,13 +48,52 @@ function logApp(controlled = false): LogApp {
   return { app, offsets, views: () => views }
 }
 
-test("ten wheel reports in one read draw once and apply every row", () => {
-  const { app, offsets, views } = logApp()
-  const before = views()
-  app.input(wheelDown(1, 1).repeat(10))
-  assert.equal(views() - before, 1)
-  assert.deepEqual(offsets, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-  assert.deepEqual(app.find("line 10"), { x: 0, y: 0 })
+/** An app that swaps to a scroll area when its keys callback gets the first wheel report. */
+function wheelSwap() {
+  let view = "plain"
+  let offset = 0
+  let handled = 0
+  const app = createTestApp({
+    mouse: true,
+    columns: 20,
+    rows: 5,
+    view: (frame) => {
+      if (view === "plain") {
+        text(frame, 0, 0, "plain")
+        return
+      }
+      ScrollArea.Root(
+        frame,
+        { id: "log", lines, onOffsetChange: (next) => (offset = next) },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      )
+    },
+    keys: (key) => {
+      if (view === "plain" && key.mouse?.action === "scroll-down") {
+        view = "log"
+        handled++
+        return true
+      }
+      return false
+    },
+  })
+  return { app, handled: () => handled, offset: () => offset }
+}
+
+test("ten wheel reports in one read draw once and land where one at a time lands", () => {
+  const batched = logApp()
+  const before = batched.views()
+  batched.app.input(wheelDown(1, 1).repeat(10))
+  assert.equal(batched.views() - before, 1)
+
+  const singly = logApp()
+  const start = singly.views()
+  for (let index = 0; index < 10; index++) {
+    singly.app.input(wheelDown(1, 1))
+  }
+  assert.equal(singly.views() - start, 10)
+  assert.deepEqual(batched.offsets, singly.offsets)
+  assert.deepEqual(batched.app.screen(), singly.app.screen())
 })
 
 test("a burst of arrows in one read draws once and lands where one at a time lands", () => {
@@ -192,36 +231,18 @@ test("an arrow the app handles draws before the next arrow in the read", () => {
 })
 
 test("a wheel report the app handles draws before the next one in the read", () => {
-  let view = "plain"
-  let offset = 0
-  let handled = 0
-  const app = createTestApp({
-    mouse: true,
-    columns: 20,
-    rows: 5,
-    view: (frame) => {
-      if (view === "plain") {
-        text(frame, 0, 0, "plain")
-        return
-      }
-      ScrollArea.Root(
-        frame,
-        { id: "log", lines, onOffsetChange: (next) => (offset = next) },
-        (root) => ScrollArea.Viewport(root, frame.rect),
-      )
-    },
-    keys: (key) => {
-      if (view === "plain" && key.mouse?.action === "scroll-down") {
-        view = "log"
-        handled++
-        return true
-      }
-      return false
-    },
-  })
-  app.input(wheelDown(1, 1).repeat(3))
-  assert.equal(handled, 1)
-  assert.equal(offset, 2)
+  const batched = wheelSwap()
+  batched.app.input(wheelDown(1, 1).repeat(3))
+  assert.equal(batched.handled(), 1)
+  assert.ok(batched.offset() > 0)
+
+  const singly = wheelSwap()
+  for (let index = 0; index < 3; index++) {
+    singly.app.input(wheelDown(1, 1))
+  }
+  assert.equal(singly.handled(), 1)
+  assert.equal(batched.offset(), singly.offset())
+  assert.deepEqual(batched.app.screen(), singly.app.screen())
 })
 
 test("async redraws and timers still draw after a batch", () => {
