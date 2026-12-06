@@ -250,3 +250,67 @@ test("a canceled follow leaves a controlled anchor end view where it is", () => 
   app.frame.redraw()
   assert.equal(heard, 1, "and not again")
 })
+
+test("a shrink under a fixed controlled offset clamps the rendered row", () => {
+  let lines = Array.from({ length: 20 }, (_, index) => `line ${index}`)
+  const changes: { offset: number; reason: string }[] = []
+  const app = createTestApp({
+    columns: 12,
+    rows: 4,
+    view: (frame) =>
+      ScrollArea.Root(
+        frame,
+        {
+          lines,
+          offset: 10,
+          anchor: "top",
+          onOffsetChange: (next, details) => changes.push({ offset: next, reason: details.reason }),
+        },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      ),
+  })
+  assert.deepEqual(text(app.screen()), ["line 10", "line 11", "line 12", "line 13"])
+  lines = lines.slice(0, 5)
+  app.frame.redraw()
+  assert.deepEqual(
+    text(app.screen()),
+    ["line 1", "line 2", "line 3", "line 4"],
+    "the stale row is clamped instead of drawing nothing",
+  )
+  assert.ok(
+    changes.some((change) => change.offset === 1 && change.reason === "follow"),
+    "the clamped row is reported",
+  )
+})
+
+test("a canceled follow after a shrink still renders a valid row", () => {
+  let lines = Array.from({ length: 20 }, (_, index) => `line ${index}`)
+  const changes: number[] = []
+  const app = createTestApp({
+    columns: 12,
+    rows: 4,
+    view: (frame) =>
+      ScrollArea.Root(
+        frame,
+        {
+          lines,
+          offset: 10,
+          anchor: "end",
+          onOffsetChange: (next, details) => {
+            changes.push(next)
+            details.cancel()
+          },
+        },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      ),
+  })
+  assert.deepEqual(text(app.screen()), ["line 10", "line 11", "line 12", "line 13"])
+  lines = lines.slice(0, 5)
+  app.frame.redraw()
+  assert.deepEqual(
+    text(app.screen()),
+    ["line 1", "line 2", "line 3", "line 4"],
+    "the canceled follow doesn't leave a blank view",
+  )
+  assert.ok(changes.includes(1), "the clamped row is reported")
+})

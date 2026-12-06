@@ -70,6 +70,8 @@ const ScrollArea = definePrimitive({
     shownTotal: -1,
     /** The controlled offset last seen, to follow it when its owner changes it. */
     given: context.props().offset,
+    /** The last offset reported as `follow`, so a clamp isn't reported again each frame. */
+    reported: -1,
   }),
   api: (context, state) => {
     function total() {
@@ -89,9 +91,14 @@ const ScrollArea = definePrimitive({
       // The owner of a controlled offset sets it; the anchor doesn't move it.
       if (given !== undefined && given !== state.given) {
         state.given = given
-        state.shown = Math.max(0, Math.min(given, limit))
+        const wanted = Math.max(0, Math.min(given, limit))
+        state.shown = wanted
+        state.reported = wanted
+        if (wanted !== given) {
+          state.offset.set(wanted, "follow", null)
+        }
         state.shownTotal = count
-        state.sticking = state.shown >= limit
+        state.sticking = wanted >= limit
         return
       }
       state.given = given
@@ -101,14 +108,21 @@ const ScrollArea = definePrimitive({
         return
       }
       if (state.shownTotal < 0) {
-        state.shown = Math.max(0, Math.min(state.offset.get(), limit))
+        const raw = state.offset.get()
+        const wanted = Math.max(0, Math.min(raw, limit))
+        state.shown = wanted
+        state.reported = wanted
+        if (wanted !== raw) {
+          state.offset.set(wanted, "follow", null)
+        }
         state.shownTotal = count
-        state.sticking = state.shown >= limit
+        state.sticking = wanted >= limit
         return
       }
       const next = anchoredOffset(state.shown, state.shownTotal, count, rows, props.anchor ?? "top")
       if (next !== state.shown) {
         const accepted = state.offset.set(next, "follow", null)
+        state.reported = next
         // A controlled offset moves only when its owner passes the new row back; a canceled
         // change leaves the view where it is.
         if (accepted && state.offset.get() === next) {
@@ -117,6 +131,16 @@ const ScrollArea = definePrimitive({
       }
       state.shownTotal = count
       state.sticking = state.shown >= limit
+      // The content can now end above the row a stale offset names: draw a real row.
+      const clamped = Math.max(0, Math.min(state.shown, limit))
+      if (clamped !== state.shown) {
+        state.shown = clamped
+        state.sticking = clamped >= limit
+        if (state.reported !== clamped) {
+          state.offset.set(clamped, "follow", null)
+          state.reported = clamped
+        }
+      }
     }
     /** The first row in view. */
     function current() {
@@ -134,6 +158,7 @@ const ScrollArea = definePrimitive({
       // A controlled offset waits for its owner to pass the new row back.
       if (next === stored || state.offset.get() === next) {
         state.shown = next
+        state.reported = next
         state.shownTotal = total()
         state.sticking = next >= limit
       }
