@@ -368,6 +368,75 @@ test("a field's own agent setting is at least as strict as the form's", () => {
   )
 })
 
+test("a secret field's values never reach act results or form changes", () => {
+  const app = createTestApp({
+    columns: 30,
+    rows: 8,
+    view: (frame: Frame) =>
+      Form.Root(
+        frame,
+        {
+          id: "vault",
+          fields: [
+            { name: "shown", label: "Shown", defaultValue: "public" },
+            { name: "secret", label: "Secret", defaultValue: "old-secret", agent: "secret" },
+          ],
+          onSubmit: () => {},
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 30, rows: 8 }),
+      ),
+  })
+  const agent = createAgent(app)
+  const result = agent.act({ steps: [{ ref: "vault:secret", action: "type", args: ["X"] }] })
+  assert.equal(result.ok, true, result.error)
+  const changes = JSON.stringify(result.changes)
+  assert.equal(changes.includes("old-secret"), false)
+  assert.equal(changes.includes("old-secretX"), false)
+  const formChanges = result.changes.filter((change) => change.ref === "vault")
+  assert.ok(formChanges.length > 0, "the form reports the edit")
+  assert.ok(formChanges.every((change) => change.value === "[redacted]"))
+  const fieldChanges = result.changes.filter((change) => change.ref === "vault:secret")
+  assert.ok(fieldChanges.length > 0)
+  assert.ok(fieldChanges.every((change) => change.value === "[redacted]"))
+
+  const publicResult = agent.act({
+    steps: [{ ref: "vault:shown", action: "type", args: ["!"] }],
+  })
+  assert.deepEqual(publicResult.changes, [
+    { ref: "vault", key: "shown", value: "public!" },
+    { ref: "vault:shown", key: "value", value: "public!" },
+  ])
+})
+
+test("a hidden field emits no changes", () => {
+  const app = createTestApp({
+    columns: 20,
+    rows: 6,
+    view: (frame: Frame) =>
+      Form.Root(
+        frame,
+        {
+          id: "vault",
+          fields: [
+            { name: "shown", label: "Shown", defaultValue: "public" },
+            { name: "hidden", label: "Hidden", defaultValue: "secret", agent: "hidden" },
+          ],
+          onSubmit: () => {},
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 20, rows: 6 }),
+      ),
+  })
+  const agent = createAgent(app)
+  const result = agent.act({
+    steps: [
+      { ref: "", action: "press", args: ["tab"] },
+      { ref: "", action: "type", args: ["Z"] },
+    ],
+  })
+  assert.equal(result.ok, true, result.error)
+  assert.deepEqual(result.changes, [])
+})
+
 test("a field's message stays inside Form.Content's rect", () => {
   const app = createTestApp({
     columns: 20,

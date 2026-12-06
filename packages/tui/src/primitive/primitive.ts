@@ -130,8 +130,13 @@ interface Controllable<T> {
   set: (value: T, reason: string, key: Key | null) => boolean
 }
 
+/** @internal The text a secret value reads as to agents. */
+const REDACTED = "[redacted]"
+
 /**
- * The `value`, `defaultValue` and `onValueChange` contract, for one value of a component.
+ * The `value`, `defaultValue` and `onValueChange` contract, for one value of a component. A change
+ * reaches agents as `"[redacted]"` when the component's `agent` prop is `"secret"`, and not at all
+ * when it is `"hidden"`. `privacy` gives one value a stricter setting than the props say.
  * @experimental
  */
 function controllable<Props, T extends AgentValue>(
@@ -140,6 +145,7 @@ function controllable<Props, T extends AgentValue>(
   read: (props: Props) => T | undefined,
   initial: T,
   notify: (props: Props, value: T, details: ChangeDetails) => void,
+  privacy?: "secret" | "hidden" | (() => "secret" | "hidden" | undefined),
 ): Controllable<T> {
   let stored = initial
   function get() {
@@ -147,15 +153,25 @@ function controllable<Props, T extends AgentValue>(
     return given === undefined ? stored : given
   }
   function set(value: T, reason: string, key: Key | null) {
+    const props = context.props()
     const details = createChangeDetails(reason, key)
-    notify(context.props(), value, details)
+    notify(props, value, details)
     if (details.canceled) {
       return false
     }
     if (read(context.props()) === undefined) {
       stored = value
     }
-    agentChanges?.push({ ref: context.id, key: name, value })
+    const agent =
+      (typeof privacy === "function" ? privacy() : privacy) ??
+      (props as unknown as { agent?: "secret" | "hidden" }).agent
+    if (agent !== "hidden") {
+      agentChanges?.push({
+        ref: context.id,
+        key: name,
+        value: agent === "secret" ? REDACTED : value,
+      })
+    }
     context.redraw()
     return true
   }
@@ -477,6 +493,7 @@ export {
   type Controllable,
   controllable,
   definePrimitive,
+  REDACTED,
   type Part,
   type PartFunction,
   type PartOptions,

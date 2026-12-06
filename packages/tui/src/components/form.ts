@@ -5,6 +5,7 @@ import {
   type Controllable,
   definePrimitive,
   type PrimitiveContext,
+  REDACTED,
   type RootProps,
 } from "../primitive/primitive.ts"
 import type { Key } from "../terminal/keys.ts"
@@ -36,8 +37,8 @@ interface FormField {
   /** How many rows a textarea takes. 3 unless set. */
   rows?: number
   /**
-   * What agents see of this field: `"secret"` reads its value as `"[redacted]"`, `"hidden"` leaves
-   * it out. The stricter of this and the form's setting wins.
+   * What agents see of this field in snapshots and changes: `"secret"` reads its value as
+   * `"[redacted]"`, `"hidden"` leaves it out. The stricter of this and the form's setting wins.
    */
   agent?: "secret" | "hidden"
   /** Checks the value: an error message, or null. Called at submit, and on a change after an error. */
@@ -62,7 +63,6 @@ interface FormProps extends RootProps {
 
 const NO_FIELDS: readonly FormField[] = []
 const REQUIRED = "Required"
-const REDACTED = "[redacted]"
 const PRIVACY = ["", "secret", "hidden"] as const
 
 function privacyLevel(agent: "secret" | "hidden" | undefined) {
@@ -126,6 +126,7 @@ const Form = definePrimitive({
             next[name] = value
             props.onValuesChange?.(order(next), details)
           },
+          () => privacyOf(context.props().agent, fieldOf(name)?.agent),
         )
         state.values.set(name, control)
       }
