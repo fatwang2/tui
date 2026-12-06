@@ -181,6 +181,16 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     focusHeld = held
   }
   frame.flushFocus = deliverFocus
+  frame.focusState = () => ({ focused: frame.focused, heard: focusHeard ? focusHeard.id : "" })
+  frame.restoreFocus = (focused, heard) => {
+    if (focused && !frame.focusables.some((item) => item.id === focused && !item.disabled)) {
+      return false
+    }
+    frame.focused = focused
+    focusHeard = heard ? (frame.focusables.find((item) => item.id === heard) ?? null) : null
+    frame.redraw()
+    return true
+  }
 
   function draw() {
     const now = clock()

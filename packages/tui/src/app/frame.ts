@@ -141,6 +141,10 @@ interface Frame {
    * receiver whose root it refuses gets no callbacks.
    */
   flushFocus: (allowed?: (root: string) => boolean) => boolean
+  /** @internal The focused part's id, and the part whose focus callbacks last ran. */
+  focusState: () => { focused: string; heard: string }
+  /** @internal Puts the focus and the heard part back without callbacks. */
+  restoreFocus: (focused: string, heard: string) => boolean
 }
 
 let serials = 0
@@ -184,6 +188,8 @@ function createFrame(
     focusComponent: () => false,
     holdFocus: () => {},
     flushFocus: () => false,
+    focusState: () => ({ focused: "", heard: "" }),
+    restoreFocus: () => false,
   }
 }
 

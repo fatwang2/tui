@@ -235,27 +235,87 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     return allowed
   }
 
+  /** Puts the focus and the focus-heard part back after a refused step. */
+  function restore(pre: { focused: string; heard: string }, entry: AgentEntry | null) {
+    if (app.frame.restoreFocus(pre.focused, pre.heard)) {
+      return
+    }
+    const part = entry
+      ? app.frame.focusables.find((item) => item.root === entry.ref && !item.disabled)
+      : undefined
+    if (part) {
+      app.frame.restoreFocus(part.id, part.id)
+    } else {
+      app.frame.restoreFocus("", "")
+    }
+  }
+
+  /**
+   * Delivers pending focus callbacks for approved receivers only, following their redirects. A
+   * receiver the policy refuses stops the step before its callbacks run.
+   */
+  function adjudicate(
+    step: AgentStep,
+    entry: AgentEntry | null,
+    approved: Set<string>,
+    hops: { value: number },
+  ) {
+    const mayTake = (root: string) =>
+      (entry !== null && root === entry.ref) || permitted(root, step, approved)
+    while (true) {
+      const receiver = focusedRoot()
+      if ((entry === null || receiver !== entry.ref) && !mayTake(receiver)) {
+        return false
+      }
+      if (entry !== null && receiver === entry.ref && hops.value > 0) {
+        return true
+      }
+      if (hops.value >= FOCUS_HOPS) {
+        return false
+      }
+      const delivered = app.frame.flushFocus(mayTake)
+      app.settle()
+      if (!delivered) {
+        return true
+      }
+      hops.value++
+    }
+  }
+
   /** Delivers a step's keys one at a time, judging the component that takes each one. */
-  function deliver(step: AgentStep, approved: Set<string>) {
+  function deliver(
+    step: AgentStep,
+    entry: AgentEntry | null,
+    approved: Set<string>,
+    hops: { value: number },
+  ) {
     if (step.action === "type") {
       for (const char of step.args.join("")) {
-        if (!permitted(focusedRoot(), step, approved)) {
+        if (!adjudicate(step, entry, approved, hops)) {
           return "refused"
         }
         app.type(char)
+        app.settle()
+        if (!adjudicate(step, entry, approved, hops)) {
+          return "refused"
+        }
       }
       return ""
     }
     for (const shortcut of step.args) {
-      if (!permitted(focusedRoot(), step, approved)) {
+      if (!adjudicate(step, entry, approved, hops)) {
         return "refused"
       }
       app.press(shortcut)
+      app.settle()
+      if (!adjudicate(step, entry, approved, hops)) {
+        return "refused"
+      }
     }
     return ""
   }
 
-  function run(step: AgentStep) {
+  function runHeld(step: AgentStep, pre: { focused: string; heard: string }) {
     if (!step.ref) {
       const allowed =
         options.allow?.({
@@ -268,10 +328,15 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
       if (!allowed) {
         return "refused"
       }
+      if (step.action !== "press" && step.action !== "type") {
+        return keys(step)
+      }
       // No ref names the receiver: judge each receiver by its own ref as its keys arrive.
-      return step.action === "press" || step.action === "type"
-        ? deliver(step, new Set())
-        : keys(step)
+      const result = deliver(step, null, new Set(), { value: 0 })
+      if (result === "refused") {
+        restore(pre, null)
+      }
+      return result
     }
     const entry = resolve(step.ref)
     if (entry === "ambiguous") {
@@ -284,61 +349,25 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     if (options.allow && !options.allow(action)) {
       return "refused"
     }
+    const approved = new Set([entry.ref])
+    const hops = { value: 0 }
     if (BUILT_IN.includes(step.action)) {
-      if (step.action === "focus") {
-        // Hold the focus callbacks so a redirect through `app.focus` or `frame.focus` can't
-        // deliver them before the receiver is judged. Follow the redirects one hop at a time.
-        const before = app.frame.focused
-        app.frame.holdFocus(true)
-        try {
-          const focused = focus(entry)
-          if (focused) {
-            return focused
-          }
-          const approved = new Set([entry.ref])
-          const mayTake = (root: string) => root === entry.ref || permitted(root, step, approved)
-          const restore = () => {
-            // Put the focus back before a redirected receiver hears about it.
-            if (!app.frame.focus(before)) {
-              app.frame.focusComponent(entry.ref)
-            }
-          }
-          let flushes = 0
-          while (true) {
-            const receiver = focusedRoot()
-            if (receiver !== entry.ref && !mayTake(receiver)) {
-              restore()
-              return "refused"
-            }
-            if (receiver === entry.ref && flushes > 0) {
-              return ""
-            }
-            if (flushes >= FOCUS_HOPS) {
-              restore()
-              return "refused"
-            }
-            const delivered = app.frame.flushFocus(mayTake)
-            app.settle()
-            if (!delivered) {
-              const current = focusedRoot()
-              if (current !== entry.ref && !mayTake(current)) {
-                restore()
-                return "refused"
-              }
-              return ""
-            }
-            flushes++
-          }
-        } finally {
-          app.frame.holdFocus(false)
-        }
-      }
       const focused = focus(entry)
       if (focused) {
         return focused
       }
-      // Focus can move between keys: judge the component that takes each one.
-      return deliver(step, new Set([entry.ref]))
+      if (step.action === "focus") {
+        if (!adjudicate(step, entry, approved, hops)) {
+          restore(pre, entry)
+          return "refused"
+        }
+        return ""
+      }
+      const result = deliver(step, entry, approved, hops)
+      if (result === "refused") {
+        restore(pre, entry)
+      }
+      return result
     }
     const actions = entry.describe().actions
     const call = actions[step.action]
@@ -347,7 +376,21 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     }
     const error = call(step.args)
     app.settle()
+    if (!adjudicate(step, entry, approved, hops)) {
+      restore(pre, entry)
+      return "refused"
+    }
     return error
+  }
+
+  function run(step: AgentStep) {
+    const pre = app.frame.focusState()
+    app.frame.holdFocus(true)
+    try {
+      return runHeld(step, pre)
+    } finally {
+      app.frame.holdFocus(false)
+    }
   }
 
   function act(input: { steps: readonly AgentStep[] }): AgentResult {
