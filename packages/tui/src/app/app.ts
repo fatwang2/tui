@@ -26,6 +26,7 @@ import type { Rect } from "../cells/cells.ts"
 import {
   bindTerminal,
   plainOutput,
+  type SignalName,
   type TerminalInput,
   type TerminalOutput,
 } from "../terminal/terminal.ts"
@@ -101,6 +102,13 @@ interface AppOptions {
    * the code.
    */
   agent?: AppAgent
+  /**
+   * Runs when SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the app, after the terminal is put back.
+   * Its promise is awaited, up to two seconds, before the process exits with the signal's code,
+   * so async cleanup can finish when a multiplexer pane closes the app. Errors are ignored and
+   * the app exits anyway.
+   */
+  onSignal?: (signal: SignalName) => void | Promise<void>
 }
 
 // How long a key counts as held after its last press, in a terminal that never says it's let go:
@@ -1023,6 +1031,7 @@ function runApp(options: AppOptions) {
     plain,
     keyEvents: options.heldKeys ?? false,
     mouse: options.mouse === true && !inline,
+    onSignal: options.onSignal,
     onKey: (item) => {
       if (loop.key(item)) {
         return

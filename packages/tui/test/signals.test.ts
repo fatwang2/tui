@@ -181,6 +181,7 @@ function run(options: {
   resize?: [number, number]
   customOutput?: boolean
   customInput?: boolean
+  hook?: "sync" | "async" | "throw"
 }): PtyResult {
   const code = `import { readFileSync } from "node:fs"
 import { clear, runApp, write } from ${JSON.stringify(ENTRY)}
@@ -244,11 +245,29 @@ function readSize() {
   }
   return [process.stdout.columns || 80, process.stdout.rows || 24]
 }
+const hook = process.env.TUI_PTY_SIGNAL_HOOK
 runApp({
   input,
   output,
   rows: process.env.TUI_PTY_INLINE === "1" ? 3 : undefined,
   mouse: true,
+  onSignal: hook
+    ? (signal) => {
+        process.stdout.write("CLEANSTART " + signal + "\\n")
+        if (hook === "throw") {
+          throw new Error("cleanup failed")
+        }
+        if (hook === "async") {
+          return new Promise((resolve) => {
+            setTimeout(() => {
+              process.stdout.write("CLEAN " + signal + "\\n")
+              resolve()
+            }, 250)
+          })
+        }
+        process.stdout.write("CLEAN " + signal + "\\n")
+      }
+    : undefined,
   view(frame) {
     clear(frame.cells)
     write(
@@ -287,13 +306,14 @@ if (action === "exit") {
       TUI_PTY_KILL_THROWS: options.killThrows ? "1" : "0",
       TUI_PTY_CUSTOM_OUTPUT: options.customOutput ? "1" : "0",
       TUI_PTY_CUSTOM_INPUT: options.customInput ? "1" : "0",
+      TUI_PTY_SIGNAL_HOOK: options.hook ?? "",
     },
     input: options.input ? Buffer.from(options.input).toString("base64") : "",
     signal: options.signal ?? "",
     resume: options.resume ?? false,
     cycles: options.cycles ?? 0,
     resize: options.resize ?? null,
-    wait_exit: options.action !== undefined,
+    wait_exit: options.action !== undefined || options.hook !== undefined,
   }
   const child = spawnSync("python3", ["-c", HARNESS], {
     input: JSON.stringify(request),
@@ -337,6 +357,47 @@ for (const [name, code] of SIGNALS) {
     )
   }
 }
+
+for (const name of ["SIGHUP", "SIGTERM"] as const) {
+  for (const inline of [false, true]) {
+    for (const hook of ["sync", "async"] as const) {
+      test(
+        `${hook === "async" ? "an async" : "a sync"} cleanup runs on ${name} after the ${inline ? "inline" : "fullscreen"} terminal is back`,
+        { skip: SKIP },
+        () => {
+          const result = run({ inline, signal: name, hook })
+          assert.equal(
+            result.status,
+            SIGNALS.find(([signal]) => signal === name)?.[1],
+            result.output,
+          )
+          assert.ok(result.output.includes(`CLEANSTART ${name}`), result.output)
+          assert.ok(result.output.includes(`CLEAN ${name}`), result.output)
+          const restored = result.output.indexOf(leave(inline))
+          assert.ok(restored >= 0, result.output)
+          assert.ok(restored < result.output.indexOf("CLEANSTART"), result.output)
+        },
+      )
+    }
+  }
+}
+
+test("a cleanup still runs on a signal after a suspend and resume", { skip: SKIP }, () => {
+  const result = run({ inline: false, cycles: 1, signal: "SIGHUP", hook: "sync" })
+  assert.equal(result.status, 129, result.output)
+  assert.ok(result.output.includes("CLEAN SIGHUP"), result.output)
+  assert.ok(result.output.includes(leave(false)), result.output)
+})
+
+test(
+  "a cleanup that throws still exits with the signal's code, after the terminal is back",
+  { skip: SKIP },
+  () => {
+    const result = run({ inline: false, signal: "SIGTERM", hook: "throw" })
+    assert.equal(result.status, 143, result.output)
+    assert.ok(result.output.includes(leave(false)), result.output)
+  },
+)
 
 for (const inline of [false, true]) {
   test(

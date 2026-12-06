@@ -64,6 +64,12 @@ interface TerminalOptions {
    */
   keyEvents?: boolean
   /**
+   * Runs when SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the app, after the terminal is put back:
+   * its promise is awaited, up to two seconds, before the process exits with the signal's code.
+   * Errors are ignored and the app exits anyway.
+   */
+  onSignal?: (signal: SignalName) => void | Promise<void>
+  /**
    * Asks for the mouse on the alternate screen: its buttons, moves and wheel, as `mouse` keys,
    * instead of the wheel scrolling as the arrow keys do. Inline, it's never asked for.
    */
@@ -164,6 +170,13 @@ const SIGNALS = [
   { name: "SIGTERM" as const, code: 143 },
 ]
 
+// How long the app's `onSignal` hook may run before the process exits anyway, so cleanup that
+// hangs never keeps a dead terminal app around.
+const SIGNAL_TIMEOUT = 2000
+
+/** A signal that ends an app, with the code the shell expects. @experimental */
+type SignalName = "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGTERM"
+
 /**
  * Takes over the terminal: the alternate screen, or the rows below the cursor when `inline`, raw
  * keys, bracketed paste. The terminal is put back by `restore`, on exit, on a crash, and on a
@@ -197,7 +210,14 @@ function bindTerminal(options: TerminalOptions) {
   // The size the app was last told about: a resize while suspended is replayed from the stream's
   // own size when the app takes it again.
   let lastSize = size()
-  const signals = SIGNALS.map(({ name, code }) => ({ name, handler: () => terminate(code) }))
+  // A signal ends the app once: the hook may await, and a second signal in that time exits.
+  let terminating = false
+  const signals = SIGNALS.map(({ name, code }) => ({
+    name,
+    handler: () => {
+      void terminate(code, name)
+    },
+  }))
 
   function size() {
     if (customOutput) {
@@ -401,8 +421,20 @@ function bindTerminal(options: TerminalOptions) {
     leave()
   }
 
-  function terminate(code: number) {
+  /** Puts the terminal back, runs the app's cleanup, and exits with the signal's code. */
+  async function terminate(code: number, name: SignalName) {
+    if (terminating) {
+      return
+    }
+    terminating = true
     leave()
+    const timer = setTimeout(() => process.exit(code), SIGNAL_TIMEOUT)
+    try {
+      await options.onSignal?.(name)
+    } catch {
+      // The app's cleanup failed; the terminal is already back, so exit anyway.
+    }
+    clearTimeout(timer)
     process.exit(code)
   }
 
@@ -501,6 +533,7 @@ export {
   bindTerminal,
   pasteFramed,
   plainOutput,
+  type SignalName,
   type Terminal,
   type TerminalInput,
   type TerminalOptions,
