@@ -352,66 +352,76 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     if (!tx) {
       return false
     }
-    settle()
-    const checked = new Map<string, boolean>()
-    const check = (root: string) => {
-      if (!root) {
-        return true
-      }
-      const known = checked.get(root)
-      if (known !== undefined) {
-        return known
-      }
-      const allowedRoot = allowed(root)
-      checked.set(root, allowedRoot)
-      return allowedRoot
-    }
-    const firstHeard = tx.heard
-      ? (frame.focusables.find((item) => item.id === tx.heard) ?? null)
-      : null
-    for (const event of tx.queue) {
-      if (event.part && !check(event.root)) {
-        rollbackFocusTransaction(tx, settle)
-        return false
-      }
-    }
-    let heard = firstHeard
-    let index = 0
-    while (index < tx.queue.length) {
-      const event = tx.queue[index]
-      index++
-      const queued = tx.queue.length
-      if (event.part) {
-        if (!check(event.root)) {
-          rollbackFocusTransaction(tx, settle)
-          return false
-        }
-        if ((heard?.id ?? "") !== event.part.id) {
-          if (heard) {
-            heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
-          }
-          event.part.onFocus?.({ id: event.part.root, part: event.part.id, reason: "programmatic" })
-          heard = event.part
-        }
-      } else if (heard) {
-        heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
-        heard = null
-      }
+    try {
       settle()
-      const chain = event.chain + 1
-      for (let added = queued; added < tx.queue.length; added++) {
-        tx.queue[added].chain = Math.max(tx.queue[added].chain, chain)
-        if (tx.queue[added].chain >= FOCUS_HOPS) {
+      const checked = new Map<string, boolean>()
+      const check = (root: string) => {
+        if (!root) {
+          return true
+        }
+        const known = checked.get(root)
+        if (known !== undefined) {
+          return known
+        }
+        const allowedRoot = allowed(root)
+        checked.set(root, allowedRoot)
+        return allowedRoot
+      }
+      const firstHeard = tx.heard
+        ? (frame.focusables.find((item) => item.id === tx.heard) ?? null)
+        : null
+      for (const event of tx.queue) {
+        if (event.part && !check(event.root)) {
           rollbackFocusTransaction(tx, settle)
           return false
         }
       }
+      let heard = firstHeard
+      let index = 0
+      while (index < tx.queue.length) {
+        const event = tx.queue[index]
+        index++
+        const queued = tx.queue.length
+        if (event.part) {
+          if (!check(event.root)) {
+            rollbackFocusTransaction(tx, settle)
+            return false
+          }
+          if ((heard?.id ?? "") !== event.part.id) {
+            if (heard) {
+              heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
+            }
+            event.part.onFocus?.({
+              id: event.part.root,
+              part: event.part.id,
+              reason: "programmatic",
+            })
+            heard = event.part
+          }
+        } else if (heard) {
+          heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
+          heard = null
+        }
+        settle()
+        const chain = event.chain + 1
+        for (let added = queued; added < tx.queue.length; added++) {
+          tx.queue[added].chain = Math.max(tx.queue[added].chain, chain)
+          if (tx.queue[added].chain >= FOCUS_HOPS) {
+            rollbackFocusTransaction(tx, settle)
+            return false
+          }
+        }
+      }
+      focusHeard = heard
+      focusReason = "auto"
+      transaction = null
+      focusHeld = false
+      return true
+    } catch (failure) {
+      transaction = null
+      focusHeld = false
+      throw failure
     }
-    focusHeard = heard
-    focusReason = "auto"
-    transaction = null
-    focusHeld = false
-    return true
   }
 
   function compose() {

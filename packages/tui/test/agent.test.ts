@@ -920,3 +920,42 @@ test("eight allowed focus moves in one press step do not exhaust a redirect chai
   assert.equal(result.ok, true, result.error)
   assert.equal(app.focused(), "start/field")
 })
+
+test("a throwing focus callback leaves the focus gate open", () => {
+  let thirdFocus = 0
+  const app = createTestApp({
+    columns: 20,
+    rows: 3,
+    view: (frame) => {
+      Input.Root(frame, { id: "first" }, (root) =>
+        Input.Field(root, { ...frame.rect, y: 0, rows: 1 }),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "second",
+          onFocus: () => {
+            throw new Error("boom")
+          },
+        },
+        (root) => Input.Field(root, { ...frame.rect, y: 1, rows: 1 }),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "third",
+          onFocus: () => {
+            thirdFocus++
+          },
+        },
+        (root) => Input.Field(root, { ...frame.rect, y: 2, rows: 1 }),
+      )
+    },
+  })
+  const agent = createAgent(app)
+  assert.throws(() => agent.act({ steps: [{ ref: "second", action: "focus", args: [] }] }), /boom/)
+  assert.equal(app.focused(), "second/field")
+  app.press("tab")
+  assert.equal(app.focused(), "third/field")
+  assert.equal(thirdFocus, 1)
+})
