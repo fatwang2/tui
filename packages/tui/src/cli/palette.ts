@@ -32,7 +32,7 @@ interface Palette {
 
 /**
  * The Geist color tokens the launcher uses, for a dark and a light background: gray for text
- * and borders, blue for the selection, green for what's live, amber for labels.
+ * and borders, blue for the selection, green for what's live, pink for labels.
  */
 const GEIST = {
   dark: {
@@ -46,7 +46,7 @@ const GEIST = {
     blue700: "#0071f6",
     blue900: "#50a8ff",
     green700: "#00ab3e",
-    amber900: "#ff9900",
+    pink900: "#ff518d",
   },
   light: {
     gray500: "#c9c9c9",
@@ -59,7 +59,7 @@ const GEIST = {
     blue700: "#0070f7",
     blue900: "#0064e2",
     green700: "#28a948",
-    amber900: "#a64f00",
+    pink900: "#c41562",
   },
 } as const
 
@@ -79,7 +79,7 @@ const terminalPalette: Palette = {
   marker: { fg: 4 },
   match: { fg: 4, bold: true },
   live: { fg: 2 },
-  label: { fg: 3 },
+  label: { fg: 5 },
   command: { fg: 4 },
   sheen: { fg: 4, bold: true },
 }
@@ -98,7 +98,7 @@ function geistPalette(theme: "dark" | "light"): Palette {
     marker: { fg: tokens.blue700 },
     match: { fg: tokens.blue900, bold: true },
     live: { fg: tokens.green700 },
-    label: { fg: tokens.amber900 },
+    label: { fg: tokens.pink900 },
     command: { fg: tokens.blue900 },
     sheen: { fg: tokens.blue900, bold: true },
   }

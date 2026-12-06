@@ -93,7 +93,7 @@ const SMALL_WORDMARK = [
   "..##...####..###",
   "................",
 ]
-const TAGLINE = "Fast terminal apps in TypeScript, compiled to native"
+const TAGLINE = "Fast terminal apps in TypeScript, compiled to native with scriptc"
 // How long the light takes to cross the wordmark when the launcher opens, in milliseconds.
 const SHEEN = 1100
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -141,19 +141,29 @@ interface Header {
   rows: number
 }
 
+/** The tagline in `columns`: on one line, or else broken at its comma where both halves fit. */
+function taglineFor(columns: number) {
+  const comma = TAGLINE.indexOf(", ")
+  const halves = [TAGLINE.slice(0, comma + 1), TAGLINE.slice(comma + 2)]
+  if (widthOf(TAGLINE) > columns && halves.every((half) => widthOf(half) <= columns)) {
+    return halves
+  }
+  return wrap(TAGLINE, columns).slice(0, 2)
+}
+
 /**
  * The header for a column of `columns` in a screen of `rows`: the font's own pixels where that
- * leaves the list a dozen rows, the small wordmark where it leaves half that, and otherwise the
+ * leaves the list a dozen rows, the small wordmark where it leaves five, and otherwise the
  * name as text on one line.
  * @internal
  */
 function headerFor(columns: number, rows: number): Header {
-  const tagline = wrap(TAGLINE, Math.max(1, columns - 4)).slice(0, 2)
+  const tagline = taglineFor(Math.max(1, columns - 4))
   // Under the header: the filter and its blank row, and the footer and its blank row.
   const rest = 4
   for (const [pixels, least] of [
     [WORDMARK, 12],
-    [SMALL_WORDMARK, 6],
+    [SMALL_WORDMARK, 5],
   ] as const) {
     // A blank row, the wordmark, a blank row, the tagline, the version, a blank row.
     const taken = 1 + pixels.length / 2 + 1 + tagline.length + 1 + 1
@@ -184,16 +194,16 @@ function drawPreview(
     shown.stop()
     return
   }
-  shown.show(example.name, box.columns, box.rows)
+  shown.show(example.name, box.columns, box.rows, example.header)
   const current = shown.current()
   const mine = current !== null && current.name === example.name
   const drawn =
     mine &&
     current.screen.writes > 0 &&
     current.screen.columns === box.columns &&
-    current.screen.rows === box.rows
+    current.screen.rows === box.rows + current.header
   if (drawn) {
-    current.screen.draw(frame.cells, frame.styles, box)
+    current.screen.draw(frame.cells, frame.styles, box, current.header)
   } else if (mine && current.state === "ended") {
     const none = "It drew nothing here."
     const x = box.x + ((box.columns - none.length) >> 1)

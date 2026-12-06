@@ -502,17 +502,17 @@ function createScreen(columns: number, rows: number) {
       }
       return out.trimEnd()
     },
-    /** Draws the screen into `cells` at `rect`'s top left, as far as both reach. */
-    draw(cells: Cells, styles: Styles, rect: Rect) {
+    /** Draws the screen from its row `top` into `cells` at `rect`'s top left, as far as both reach. */
+    draw(cells: Cells, styles: Styles, rect: Rect, top: number = 0) {
       if (styled !== styles) {
         styled = styles
         ids = []
       }
       const across = Math.min(width, rect.columns)
-      const down = Math.min(height, rect.rows)
+      const down = Math.min(height - top, rect.rows)
       for (let row = 0; row < down; row++) {
         for (let column = 0; column < across; column++) {
-          const at = row * width + column
+          const at = (top + row) * width + column
           const code = chars[at] ?? SPACE
           if (code === CONTINUATION) {
             continue

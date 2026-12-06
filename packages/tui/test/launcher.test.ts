@@ -4,7 +4,7 @@ import { createTestApp } from "../src/app/app.ts"
 import { createCells, write } from "../src/cells/cells.ts"
 import { createRenderer } from "../src/cells/renderer.ts"
 import { createStyles } from "../src/cells/style.ts"
-import { listExamples } from "../src/cli/examples.ts"
+import { describe, listExamples } from "../src/cli/examples.ts"
 import { examplesDirectory } from "../src/cli/files.ts"
 import { fuzzyMatch } from "../src/cli/fuzzy.ts"
 import {
@@ -195,7 +195,8 @@ test("a narrow terminal gets one column with no detail pane", () => {
   const shown = screen()
   assert.match(shown, /Earth +A lit Earth with clouds/)
   assert.doesNotMatch(shown, /npx tui/)
-  assert.match(shown, /^ {2}Fast terminal apps in TypeScript, compiled to native$/m)
+  assert.match(shown, /^ {2}Fast terminal apps in TypeScript,$/m)
+  assert.match(shown, /^ {2}compiled to native with scriptc$/m)
   assert.match(shown, /1\/43/)
   app.press("down")
   app.press("enter")
@@ -265,7 +266,12 @@ test("the wordmark is Geist Pixel's letters where there are rows for them", () =
   assert.equal(headerFor(40, 15).pixels, null)
   assert.deepEqual(headerFor(45, 40).tagline, [
     "Fast terminal apps in TypeScript,",
-    "compiled to native",
+    "compiled to native with scriptc",
+  ])
+  // Too long for one line, it breaks at its comma, not before its last words.
+  assert.deepEqual(headerFor(60, 20).tagline, headerFor(45, 40).tagline)
+  assert.deepEqual(headerFor(80, 24).tagline, [
+    "Fast terminal apps in TypeScript, compiled to native with scriptc",
   ])
   assert.equal(headerFor(45, 40).rows, 16)
   assert.equal(headerFor(80, 24).rows, 10)
@@ -279,7 +285,7 @@ test("the wordmark is Geist Pixel's letters where there are rows for them", () =
   assert.equal(lines[10]?.slice(0, 34).trimEnd(), "      ▀▀▀▀     ▀▀▀▀  ▀▀   ▀▀▀▀▀▀▀▀")
   // The tagline and the version are under it, starting at its left edge.
   assert.match(lines[12] ?? "", /^ {2}Fast terminal apps in TypeScript,/)
-  assert.match(lines[13] ?? "", /^ {2}compiled to native/)
+  assert.match(lines[13] ?? "", /^ {2}compiled to native with scriptc/)
   assert.match(lines[14] ?? "", /^ {2}v\d+\.\d+\.\d+ · 43 examples/)
   // The right column starts at the top of the screen, beside the wordmark.
   assert.match(lines[1] ?? "", /██ +Earth$/)
@@ -326,7 +332,7 @@ test("the colors are Geist's for a dark or a light background, once the terminal
   assert.equal(app.cell(3, row).bg, "#002f62")
   assert.equal(app.cell(3, row).fg, "#ededed")
   assert.equal(app.cell(1, row).fg, "#0071f6")
-  assert.equal(app.cell(3, row - 1).fg, "#ff9900")
+  assert.equal(app.cell(3, row - 1).fg, "#ff518d")
   assert.equal(app.cell(3, row + 1).fg, "#ededed")
   assert.equal(app.cell(16, row + 1).fg, "#a1a1a1")
   assert.equal(app.cell(16, row + 1).dim, false)
@@ -334,7 +340,7 @@ test("the colors are Geist's for a dark or a light background, once the terminal
   assert.equal(app.cell(3, row).bg, "#e0efff")
   assert.equal(app.cell(3, row).fg, "#171717")
   assert.equal(app.cell(1, row).fg, "#0070f7")
-  assert.equal(app.cell(3, row - 1).fg, "#a64f00")
+  assert.equal(app.cell(3, row - 1).fg, "#c41562")
   assert.equal(app.cell(16, row + 1).fg, "#4c4c4c")
   // A terminal with few colors keeps its own.
   const few = mount(120, 30, { colors: "16" })
@@ -504,6 +510,14 @@ test("a fuzzy match takes letters in order and scores close ones higher", () => 
   assert.deepEqual(fuzzyMatch("a cat chat", "chat")?.positions, [6, 7, 8, 9])
 })
 
+test("an example's header rows come from the manifest", () => {
+  // One row unless the manifest says otherwise; none where the first row is content.
+  assert.equal(describe("dashboard").header, 1)
+  assert.equal(describe("logs").header, 2)
+  assert.equal(describe("table").header, 0)
+  assert.equal(describe("not-in-the-manifest").header, 1)
+})
+
 test("a screen keeps what a renderer writes to a terminal", () => {
   const styles = createStyles()
   const cells = createCells(24, 4)
@@ -538,6 +552,17 @@ test("a screen keeps what a renderer writes to a terminal", () => {
   )
   assert.equal(app.cell(3, 4).fg, "#ff0000")
   assert.equal(app.cell(3, 4).bg, "#0000ff")
+
+  // Drawn from its second row, the screen's first row is left out.
+  const below = createTestApp({
+    columns: 30,
+    rows: 6,
+    view: (frame) =>
+      screen.draw(frame.cells, frame.styles, { x: 3, y: 1, columns: 24, rows: 3 }, 1),
+  })
+  assert.equal(below.screen()[1], "     bold 日本 👩‍💻")
+  assert.equal(below.cell(3, 3).fg, "#ff0000")
+  assert.equal(below.screen()[4], "")
 
   // The next frame changes two cells: the screen takes the difference.
   write(cells, 0, 0, "Plane", 0)
@@ -582,6 +607,15 @@ test("the preview pane shows the selected example running", async () => {
     assert.match(shown, /unit tests +failed/)
     assert.match(shown, /╭─ Table ─+ ● live ─╮/)
     assert.ok(shown.includes("npx tui init my-app --example table"))
+    // An example's header row is left out: the pane starts with the row under it.
+    app.press("escape")
+    app.type("trace")
+    while (!/│ edge +█/.test(screen()) && Date.now() < deadline) {
+      // oxlint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    assert.match(screen(), /│ edge +█/)
+    assert.doesNotMatch(screen(), /│ trace GET/)
   } finally {
     launcher.close()
   }

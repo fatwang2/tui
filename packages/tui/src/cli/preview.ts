@@ -25,6 +25,8 @@ function preload(columns: number, rows: number) {
 interface Preview {
   name: string
   screen: Screen
+  /** The rows at the top of its screen that the pane leaves out. */
+  header: number
   /** `starting` until it draws, `live` while it runs, `ended` once it quits. */
   state: "starting" | "live" | "ended"
 }
@@ -52,9 +54,14 @@ function createPreviews(onChange: () => void) {
     }
   }
 
-  async function start(name: string, columns: number, rows: number) {
-    const key = `${name} ${columns} ${rows}`
-    const preview: Preview = { name, screen: createScreen(columns, rows), state: "starting" }
+  async function start(name: string, columns: number, rows: number, header: number) {
+    const key = `${name} ${columns} ${rows} ${header}`
+    const preview: Preview = {
+      name,
+      screen: createScreen(columns, rows + header),
+      header,
+      state: "starting",
+    }
     let file: string
     try {
       file = await preparedExample(name)
@@ -74,7 +81,7 @@ function createPreviews(onChange: () => void) {
     current = preview
     const env: Record<string, string | undefined> = { ...process.env, TERM: "xterm-256color" }
     delete env.TMUX
-    const spawned = spawn(process.execPath, ["--import", preload(columns, rows), file], {
+    const spawned = spawn(process.execPath, ["--import", preload(columns, rows + header), file], {
       stdio: ["pipe", "pipe", "ignore"],
       env,
     })
@@ -103,9 +110,12 @@ function createPreviews(onChange: () => void) {
   return {
     /** The example in the pane, or null before the first one starts. */
     current: () => current,
-    /** Shows `name` at `columns` by `rows`, once the selection has rested on it. */
-    show(name: string, columns: number, rows: number) {
-      const key = `${name} ${columns} ${rows}`
+    /**
+     * Shows `name` in `columns` by `rows`, once the selection has rested on it. The example runs
+     * `header` rows taller than that, and those rows at its top aren't shown.
+     */
+    show(name: string, columns: number, rows: number, header: number = 0) {
+      const key = `${name} ${columns} ${rows} ${header}`
       if (key === wanted) {
         return
       }
@@ -117,7 +127,7 @@ function createPreviews(onChange: () => void) {
       timer = setTimeout(
         () => {
           timer = null
-          void start(name, columns, rows)
+          void start(name, columns, rows, header)
         },
         started ? SETTLE : 0,
       )
