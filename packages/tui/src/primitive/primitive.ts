@@ -190,8 +190,11 @@ interface Part<State, Api, Props> {
 
 /** @experimental */
 interface PartOptions<State, Api, Props> {
-  /** Takes keys while focused; Tab moves the focus between such parts. */
-  focusable?: boolean
+  /**
+   * Takes keys while focused; Tab moves the focus between such parts. A function is asked as the
+   * part is drawn: a disabled or read-only field can leave the order.
+   */
+  focusable?: boolean | ((part: Part<State, Api, Props>) => boolean)
   /** Its keys: while it's focused, or while it's an open dialog. True when it handled one. */
   keys?: (key: Key, part: Part<State, Api, Props>) => boolean
   /** Its style. */
@@ -389,7 +392,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         api: parent.api,
         props: parent.props,
         style: 0,
-        focused: options.focusable === true && frame.focused === focusId,
+        focused: false,
         focusWithin: parent.focusWithin,
         value: item.value,
         label: item.label || item.value,
@@ -399,6 +402,11 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       if (options.present && !options.present(current)) {
         return
       }
+      const focusable =
+        typeof options.focusable === "function"
+          ? options.focusable(current)
+          : options.focusable === true
+      current.focused = focusable && frame.focused === focusId
       if (options.style) {
         current.style = frame.styles.style(options.style(current))
       }
@@ -414,7 +422,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       const root = definition.keys
       const keys = (key: Key) =>
         (own ? own(key, current) : false) || (root ? root(key, current) : false)
-      if (options.focusable) {
+      if (focusable) {
         frame.focusables.push({ id: focusId, trapped, keys })
       }
       if (options.trap) {
@@ -425,7 +433,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       if (frame.mouse) {
         const press = item.value ? options.press : undefined
         const mouse = options.mouse
-        const region = options.focusable ? focusId : owner
+        const region = focusable ? focusId : owner
         if (region || press || mouse) {
           frame.regions.push({
             rect,
@@ -436,7 +444,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
           })
         }
       }
-      if (options.focusable) {
+      if (focusable) {
         frame.owner = focusId
       }
       if (options.decorate) {
