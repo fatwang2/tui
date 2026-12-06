@@ -158,6 +158,72 @@ test("movement is drawn before a key that acts in the same read", () => {
   assert.ok(acted)
 })
 
+test("an arrow the app handles draws before the next arrow in the read", () => {
+  let view = "plain"
+  let offset = 0
+  let handled = 0
+  const app = createTestApp({
+    columns: 20,
+    rows: 5,
+    view: (frame) => {
+      if (view === "plain") {
+        text(frame, 0, 0, "plain")
+        return
+      }
+      ScrollArea.Root(
+        frame,
+        { id: "log", lines, onOffsetChange: (next) => (offset = next) },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      )
+    },
+    keys: (key) => {
+      if (view === "plain" && key.name === "down") {
+        view = "log"
+        handled++
+        return true
+      }
+      return false
+    },
+  })
+  app.input("\x1b[B\x1b[B\x1b[B")
+  assert.equal(handled, 1)
+  // The second and third arrows reached the scroll area the first one drew.
+  assert.equal(offset, 2)
+})
+
+test("a wheel report the app handles draws before the next one in the read", () => {
+  let view = "plain"
+  let offset = 0
+  let handled = 0
+  const app = createTestApp({
+    mouse: true,
+    columns: 20,
+    rows: 5,
+    view: (frame) => {
+      if (view === "plain") {
+        text(frame, 0, 0, "plain")
+        return
+      }
+      ScrollArea.Root(
+        frame,
+        { id: "log", lines, onOffsetChange: (next) => (offset = next) },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      )
+    },
+    keys: (key) => {
+      if (view === "plain" && key.mouse?.action === "scroll-down") {
+        view = "log"
+        handled++
+        return true
+      }
+      return false
+    },
+  })
+  app.input(wheelDown(1, 1).repeat(3))
+  assert.equal(handled, 1)
+  assert.equal(offset, 2)
+})
+
 test("async redraws and timers still draw after a batch", () => {
   const { app, views } = logApp()
   app.input("\x1b[B".repeat(4))

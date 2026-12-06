@@ -155,6 +155,12 @@ function navigation(item: Key) {
   )
 }
 
+// What took a key. A component part's state can wait for the batch draw; the app and its traps
+// can change which parts are drawn, so the key after one needs a frame that shows the change.
+const UNHANDLED = 0
+const COMPONENT = 1
+const APP = 2
+
 function inside(rect: Rect, x: number, y: number) {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.columns && y < rect.y + rect.rows
 }
@@ -565,7 +571,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
    * value back before the second.
    */
   function key(item: Key) {
-    const handled = route(item)
+    const handled = route(item) !== UNHANDLED
     if (dirty) {
       draw()
     }
@@ -574,9 +580,10 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
 
   /**
    * Routes the keys one read from the terminal gave, in order. Keys that only move a cursor, a
-   * selection, or a viewport draw once at the end of the read; a key that types or acts draws
-   * before the next one, and so does a key that changed a controlled value. `unhandled` hears
-   * every key no part or the app took, in order.
+   * selection, or a viewport draw once at the end of the read, as long as a component took them;
+   * the app's own handler and a dialog trap can change which parts are drawn, so a movement key
+   * they took draws before the next key. A key that types or acts, or changes a controlled value,
+   * draws before the next one too. `unhandled` hears every key no part or the app took, in order.
    */
   function keys(items: readonly Key[], unhandled?: (item: Key) => void) {
     for (let index = 0; index < items.length; index++) {
@@ -586,11 +593,14 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       if (dirty && !moves) {
         draw()
       }
-      if (!route(item) && unhandled) {
+      const handled = route(item)
+      if (handled === UNHANDLED && unhandled) {
         unhandled(item)
       }
       const controlled = takeControlledChange()
-      if (dirty && (!moves || controlled || index === items.length - 1)) {
+      // Only a movement key a component took may share its draw with the next one.
+      const shares = moves && handled === COMPONENT && !controlled
+      if (dirty && (!shares || index === items.length - 1)) {
         draw()
       }
     }
@@ -648,34 +658,34 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       }
       if (!owner?.disabled && region.mouse?.(item)) {
         frame.redraw()
-        return true
+        return COMPONENT
       }
       if (click && !owner?.disabled && (region.owner || region.press)) {
         region.press?.(item)
         frame.redraw()
-        return true
+        return COMPONENT
       }
       const arrow = ARROWS[mouse.action]
       if (arrow && region.owner && !owner?.disabled) {
         if (owner?.keys(arrowKey(arrow))) {
           frame.redraw()
-          return true
+          return COMPONENT
         }
       }
     }
     if (trapping) {
-      return false
+      return UNHANDLED
     }
     if (options.keys?.(item, frame)) {
       frame.redraw()
-      return true
+      return APP
     }
-    return false
+    return UNHANDLED
   }
 
   function route(item: Key) {
     if (track(item)) {
-      return false
+      return UNHANDLED
     }
     if (item.mouse) {
       return point(item, item.mouse)
@@ -685,7 +695,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       const current = eligible().find((candidate) => candidate.id === frame.focused)
       if (current?.acceptsTab && current.keys(item)) {
         frame.redraw()
-        return true
+        return COMPONENT
       }
       const order = tabOrder()
       if (order.length && item.name !== "paste") {
@@ -699,28 +709,28 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
           focusReason = item.shift ? "shift-tab" : "tab"
         }
         frame.redraw()
-        return true
+        return COMPONENT
       }
     }
     const focused = eligible().find((candidate) => candidate.id === frame.focused)
     if (focused?.keys(item)) {
       frame.redraw()
-      return true
+      return COMPONENT
     }
     const trap = frame.traps[frame.traps.length - 1]
     if (trap) {
       if (trap(item)) {
         frame.redraw()
-        return true
+        return APP
       }
       // Nothing behind an open dialog takes keys, the app's included.
-      return false
+      return UNHANDLED
     }
     if (options.keys?.(item, frame)) {
       frame.redraw()
-      return true
+      return APP
     }
-    return false
+    return UNHANDLED
   }
 
   function resize(nextColumns: number, nextRows: number) {
