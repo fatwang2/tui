@@ -11,6 +11,27 @@ import {
   text,
 } from "../src/index.ts"
 
+interface MarkerProps extends RootProps {}
+
+// Draws whether it has the focus, and puts the cursor on it while it does.
+const Marker = definePrimitive({
+  name: "marker",
+  state: (_context: PrimitiveContext<MarkerProps>) => ({}),
+  api: () => ({}),
+  slots: (slot, Root) => {
+    const View = slot("view", {
+      focusable: true,
+      draw: (view) => {
+        text(view.frame, view.rect.x, view.rect.y, view.focused ? "focused" : "idle")
+        if (view.focused) {
+          view.frame.cursor = { x: view.rect.x, y: view.rect.y }
+        }
+      },
+    })
+    return { Root, View }
+  },
+})
+
 interface TabberProps extends RootProps {}
 
 const pressed: string[] = []
@@ -280,4 +301,106 @@ test("autoFocus takes the focus, and callbacks do not fire on every frame", () =
   app.settle()
   app.advance(16)
   assert.deepEqual(events, ["focus chosen"])
+})
+
+test("opening and closing a dialog redraws the part that gains and loses the focus", () => {
+  const state = { dialog: false }
+  const app = createTestApp({
+    columns: 20,
+    rows: 5,
+    view: (frame) => {
+      const [behind, front] = split(frame.rect, "rows", [1, -1])
+      Marker.Root(frame, { id: "behind" }, (root) => Marker.View(root, behind))
+      Dialog.Root(frame, { id: "dialog", open: state.dialog }, (dialog) =>
+        Dialog.Content(dialog, front, (content) => {
+          Marker.Root(frame, { id: "inside" }, (root) => Marker.View(root, content.rect))
+        }),
+      )
+    },
+  })
+  assert.equal(app.focused(), "behind/view")
+  assert.deepEqual(app.find("focused"), { x: 0, y: 0 })
+  assert.equal(app.frame.cursor?.y, 0)
+
+  state.dialog = true
+  app.frame.redraw()
+  app.settle()
+  assert.equal(app.focused(), "inside/view")
+  // The part behind is drawn again as unfocused, and the new part as focused, in this frame.
+  assert.deepEqual(app.find("idle"), { x: 0, y: 0 })
+  assert.ok((app.find("focused")?.y ?? 0) > 0)
+  assert.ok((app.frame.cursor?.y ?? 0) > 0)
+
+  state.dialog = false
+  app.frame.redraw()
+  app.settle()
+  assert.equal(app.focused(), "behind/view")
+  assert.deepEqual(app.find("focused"), { x: 0, y: 0 })
+  assert.equal(app.frame.cursor?.y, 0)
+  assert.equal(app.find("idle"), null)
+})
+
+test("disabling the last eligible part clears the focus and calls onBlur", () => {
+  const events: string[] = []
+  const state = { disabled: false }
+  const app = createTestApp({
+    columns: 20,
+    rows: 1,
+    view: (frame) => {
+      Marker.Root(
+        frame,
+        {
+          id: "only",
+          disabled: state.disabled,
+          onFocus: (details) => events.push(`focus ${details.reason}`),
+          onBlur: (details) => events.push(`blur ${details.reason}`),
+        },
+        (root) => Marker.View(root, frame.rect),
+      )
+    },
+  })
+  assert.equal(app.focused(), "only/view")
+  assert.deepEqual(events, ["focus auto"])
+
+  state.disabled = true
+  app.frame.redraw()
+  app.settle()
+  assert.equal(app.focused(), "")
+  assert.deepEqual(events, ["focus auto", "blur removed"])
+  assert.deepEqual(app.screen(), ["idle"])
+})
+
+test("a click reports the click reason to both focus callbacks", () => {
+  const events: string[] = []
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    mouse: true,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Marker.Root(
+        frame,
+        {
+          id: "first",
+          onFocus: (details) => events.push(`focus ${details.id} ${details.reason}`),
+          onBlur: (details) => events.push(`blur ${details.id} ${details.reason}`),
+        },
+        (root) => Marker.View(root, top),
+      )
+      Marker.Root(
+        frame,
+        {
+          id: "second",
+          onFocus: (details) => events.push(`focus ${details.id} ${details.reason}`),
+          onBlur: (details) => events.push(`blur ${details.id} ${details.reason}`),
+        },
+        (root) => Marker.View(root, bottom),
+      )
+    },
+  })
+  assert.equal(app.focused(), "first/view")
+  events.length = 0
+  app.click(0, 1)
+  assert.equal(app.focused(), "second/view")
+  assert.deepEqual(events, ["blur first click", "focus second click"])
 })

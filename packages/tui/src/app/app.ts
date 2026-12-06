@@ -223,7 +223,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
   }
 
   /** Moves the focus to a part; false when it takes none now. */
-  function focus(id: string) {
+  function focus(id: string, reason = "programmatic") {
     const target = targetOf(id)
     if (!target || target.disabled) {
       return false
@@ -233,7 +233,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     }
     if (frame.focused !== target.id) {
       frame.focused = target.id
-      focusReason = "programmatic"
+      focusReason = reason
       frame.redraw()
     }
     return true
@@ -299,6 +299,8 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       focusStack.push(before)
     }
     openTraps = trapsAfter
+    // Whether the parts drawn above saw the focus the frame ends with.
+    let refocus = false
     // A dialog that opened takes the focus, inside the one that opened last.
     const opened = trapsAfter.length - common
     if (opened > 0) {
@@ -308,6 +310,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       if (next && frame.focused !== next.id) {
         frame.focused = next.id
         focusReason = "auto"
+        refocus = true
       }
     }
     const back = restored ? eligible().find((item) => item.id === restored) : undefined
@@ -315,6 +318,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       if (frame.focused !== back.id) {
         frame.focused = back.id
         focusReason = "restore"
+        refocus = true
       }
     }
     const order = eligible()
@@ -325,6 +329,17 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       frame.focused = next.id
       focusReason = restored ? "restore" : "auto"
       // What was drawn didn't know its focus yet.
+      compose()
+      return
+    }
+    if (!order.length && frame.focused) {
+      // Nothing can take the focus: the part that had it, disabled or gone, loses it.
+      frame.focused = ""
+      focusReason = "removed"
+      refocus = true
+    }
+    if (refocus) {
+      // Draw again so the parts that gained or lost the focus show it now.
       compose()
       return
     }
@@ -392,7 +407,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       const click = mouse.action === "press" && mouse.button === "left"
       const owner = region.owner ? targetOf(region.owner) : undefined
       if (click && region.owner && !owner?.disabled) {
-        focus(region.owner)
+        focus(region.owner, "click")
       }
       if (!owner?.disabled && region.mouse?.(item)) {
         frame.redraw()
