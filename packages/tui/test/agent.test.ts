@@ -243,3 +243,115 @@ test("an agent rejects a name that matches two components", () => {
   assert.equal(result.error, 'Field type: ambiguous "Field"')
   assert.deepEqual(values, { one: "", two: "" })
 })
+
+test("type checks the receiving component before each character", () => {
+  const state = { allowed: "", denied: "" }
+  const app = createTestApp({
+    columns: 24,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "allowed",
+          label: "Allowed",
+          value: state.allowed,
+          onValueChange: (value) => {
+            state.allowed = value
+            if (value) {
+              frame.focus("denied")
+            }
+          },
+        },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          label: "Denied",
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "type", args: ["ab"] }],
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, "allowed type: refused")
+  assert.deepEqual(state, { allowed: "a", denied: "" })
+})
+
+test("press checks the receiving component before each shortcut", () => {
+  const state = { allowed: "", denied: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        { id: "allowed", value: state.allowed, onValueChange: (value) => (state.allowed = value) },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        { id: "denied", value: state.denied, onValueChange: (value) => (state.denied = value) },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "press", args: ["tab", "x"] }],
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, "allowed press: refused")
+  assert.deepEqual(state, { allowed: "", denied: "" })
+  assert.equal(app.focused(), "denied/field")
+})
+
+test("a hidden component that takes the keys is denied unless the policy allows it", () => {
+  const state = { allowed: "", denied: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "allowed",
+          value: state.allowed,
+          onValueChange: (value) => (state.allowed = value),
+          onFocus: () => frame.focus("denied"),
+        },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          agent: "hidden",
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const calls: string[] = []
+  const result = createAgent(app, {
+    allow: (action) => {
+      calls.push(action.ref)
+      return action.ref !== "denied"
+    },
+  }).act({ steps: [{ ref: "allowed", action: "type", args: ["x"] }] })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, "allowed type: refused")
+  assert.deepEqual(state, { allowed: "", denied: "" })
+  assert.deepEqual(calls, ["allowed", "denied"])
+})

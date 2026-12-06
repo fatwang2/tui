@@ -132,6 +132,8 @@ interface Frame {
    * keys. False when it isn't drawn, takes no keys, or a dialog keeps it out.
    */
   focus: (id: string) => boolean
+  /** @internal Moves the focus to a component's own part by the component's id. */
+  focusComponent: (id: string) => boolean
 }
 
 let serials = 0
@@ -172,6 +174,7 @@ function createFrame(
     agents: [],
     redraw,
     focus: () => false,
+    focusComponent: () => false,
   }
 }
 

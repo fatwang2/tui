@@ -140,15 +140,15 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     return app.frame.agents
   }
 
-  function focusedRef() {
-    const focused = app.frame.focused
-    const slash = focused.lastIndexOf("/")
-    return slash < 0 ? "" : focused.slice(0, slash)
+  /** The root of the part with the keys now, from the parts the frame draws. */
+  function focusedRoot() {
+    const part = app.frame.focusables.find((item) => item.id === app.frame.focused)
+    return part ? part.root : ""
   }
 
   function snapshot(): AgentSnapshot {
     const list = entries()
-    const focused = focusedRef()
+    const focused = focusedRoot()
     return {
       components: list.map((entry) => describe(entry, focused)),
       screen: app.screen(),
@@ -180,19 +180,12 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     return labels[0] ?? null
   }
 
-  /** The listed component that has the keys now. */
-  function receiving() {
-    const ref = focusedRef()
-    return entries().find((entry) => entry.ref === ref) ?? null
-  }
-
   /**
    * Moves the focus to a component's own part: a part id that matches another component's ref
    * never shadows it.
    */
   function focus(entry: AgentEntry) {
-    const part = app.frame.focusables.find((item) => item.root === entry.ref && !item.disabled)
-    if (!part || !app.frame.focus(part.id)) {
+    if (!app.frame.focusComponent(entry.ref)) {
       return `${entry.ref} takes no keys`
     }
     app.settle()
@@ -211,6 +204,53 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
       return ""
     }
     return `"${step.action}" needs a ref`
+  }
+
+  /**
+   * Whether the root that has the keys may receive this step's keys. A root the agent doesn't
+   * list, like a hidden component, isn't in the policy's component list, so its ref and an empty
+   * component are passed to `allow`, which must allow it by ref.
+   */
+  function permitted(root: string, step: AgentStep, approved: Set<string>) {
+    if (approved.has(root)) {
+      return true
+    }
+    if (!options.allow) {
+      approved.add(root)
+      return true
+    }
+    const listed = app.frame.agents.find((entry) => entry.ref === root)
+    const allowed = options.allow({
+      ref: root,
+      component: listed ? listed.component : "",
+      label: listed ? listed.label : "",
+      action: step.action,
+      args: step.args,
+    })
+    if (allowed) {
+      approved.add(root)
+    }
+    return allowed
+  }
+
+  /** Delivers a step's keys one at a time, judging the component that takes each one. */
+  function deliver(step: AgentStep, approved: Set<string>) {
+    if (step.action === "type") {
+      for (const char of step.args.join("")) {
+        if (!permitted(focusedRoot(), step, approved)) {
+          return "refused"
+        }
+        app.type(char)
+      }
+      return ""
+    }
+    for (const shortcut of step.args) {
+      if (!permitted(focusedRoot(), step, approved)) {
+        return "refused"
+      }
+      app.press(shortcut)
+    }
+    return ""
   }
 
   function run(step: AgentStep) {
@@ -241,14 +281,11 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
       if (focused) {
         return focused
       }
-      // The focus may have gone to another component: judge the one that gets the keys.
-      const actual = receiving()
-      if (actual && actual.ref !== entry.ref) {
-        if (options.allow && !options.allow(actionFor(actual, step))) {
-          return "refused"
-        }
+      if (step.action === "focus") {
+        return ""
       }
-      return step.action === "focus" ? "" : keys(step)
+      // Focus can move between keys: judge the component that takes each one.
+      return deliver(step, new Set([entry.ref]))
     }
     const actions = entry.describe().actions
     const call = actions[step.action]

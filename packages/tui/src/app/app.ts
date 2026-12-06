@@ -176,6 +176,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
   }
 
   frame.focus = focus
+  frame.focusComponent = focusComponent
 
   function draw() {
     const now = clock()
@@ -223,8 +224,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
   }
 
   /** Moves the focus to a part; false when it takes none now. */
-  function focus(id: string, reason = "programmatic") {
-    const target = targetOf(id)
+  function focusOn(target: Focusable | undefined, reason: string) {
     if (!target || target.disabled) {
       return false
     }
@@ -237,6 +237,19 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       frame.redraw()
     }
     return true
+  }
+
+  /** Moves the focus to a part by its id, or to a component's first part by the component's id. */
+  function focus(id: string, reason = "programmatic") {
+    return focusOn(targetOf(id), reason)
+  }
+
+  /** Moves the focus to a component's own first part: an id with a slash never takes it. */
+  function focusComponent(id: string) {
+    return focusOn(
+      frame.focusables.find((item) => item.root === id && !item.disabled),
+      "programmatic",
+    )
   }
 
   /** Calls `onBlur` and `onFocus` once, when the focused part changed. */
