@@ -80,6 +80,8 @@ const Listbox = definePrimitive({
     shown: -1,
     /** The height drawn last: a resize scrolls back to the highlight. */
     shownRows: -1,
+    /** Whether the next draw scrolls the highlight into view, even when it didn't move. */
+    reveal: false,
   }),
   api: (context, state) => {
     const navigation = createListNavigation({ loop: context.props().loop ?? true })
@@ -101,6 +103,7 @@ const Listbox = definePrimitive({
       return state.highlighted.get() || values()[0] || ""
     }
     function select(value: string, key: Key | null) {
+      state.reveal = true
       state.highlighted.set(value, "item-press", key)
       return state.value.set(value, key ? "item-press" : "imperative", key)
     }
@@ -109,6 +112,7 @@ const Listbox = definePrimitive({
       if (!state.highlighted.set(value, "list-navigation", key)) {
         return
       }
+      state.reveal = true
       if (automatic()) {
         state.value.set(value, "list-navigation", key)
       }
@@ -140,8 +144,11 @@ const Listbox = definePrimitive({
       /** The values of its items: the `items` prop's, or the ones drawn last. */
       values,
       current,
-      /** Moves the highlight to an item. */
-      highlight: (value: string) => state.highlighted.set(value, "imperative", null),
+      /** Moves the highlight to an item, and scrolls it into view. */
+      highlight: (value: string) => {
+        state.reveal = true
+        return state.highlighted.set(value, "imperative", null)
+      },
       /** Picks an item. */
       select,
       /** What a key does in the list, as `Content` does with it. True when it did something. */
@@ -228,8 +235,13 @@ const Listbox = definePrimitive({
         // The view follows the highlight when the highlight moves, not when the wheel moved the
         // view away from it.
         let offset = Math.min(content.state.offset, Math.max(0, items.length - rows))
-        if (index !== content.state.shown || rows !== content.state.shownRows) {
+        if (
+          content.state.reveal ||
+          index !== content.state.shown ||
+          rows !== content.state.shownRows
+        ) {
           offset = scrollIntoView(offset, index, rows, items.length)
+          content.state.reveal = false
           content.state.shown = index
           content.state.shownRows = rows
         }

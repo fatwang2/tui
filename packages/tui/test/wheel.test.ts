@@ -260,3 +260,46 @@ test("the wheel neither focuses nor presses the part under it", () => {
   assert.deepEqual(picked, [])
   assert.deepEqual(app.screen().slice(1), [" Item 6", " Item 7", " Item 8"])
 })
+
+test("Home scrolls the highlight back into view after the wheel, even when it didn't move", () => {
+  const list = createTestApp({
+    mouse: true,
+    columns: 20,
+    rows: 3,
+    view: (frame: Frame) =>
+      Listbox.Root(frame, { id: "list", items }, (root) => Listbox.Content(root, frame.rect)),
+  })
+  list.wheel(1, 1, "down")
+  list.wheel(1, 1, "down")
+  assert.deepEqual(list.screen(), [" Item 6", " Item 7", " Item 8"])
+  list.press("home")
+  assert.deepEqual(list.screen(), [" Item 0", " Item 1", " Item 2"])
+
+  const table = createTestApp({
+    mouse: true,
+    columns: 20,
+    rows: 4,
+    view: (frame: Frame) =>
+      Table.Root(frame, { id: "table", columns: [{ label: "Name" }], rows }, (root) =>
+        Table.Content(root, frame.rect),
+      ),
+  })
+  table.wheel(1, 1, "down")
+  table.wheel(1, 1, "down")
+  assert.deepEqual(table.screen(), ["Name", "Row 6", "Row 7", "Row 8"])
+  table.press("home")
+  assert.deepEqual(table.screen(), ["Name", "Row 0", "Row 1", "Row 2"])
+
+  const treeApp = createTestApp({
+    mouse: true,
+    columns: 20,
+    rows: 3,
+    view: (frame: Frame) =>
+      Tree.Root(frame, { id: "tree", items: tree }, (root) => Tree.Content(root, frame.rect)),
+  })
+  treeApp.wheel(1, 1, "down")
+  treeApp.wheel(1, 1, "down")
+  assert.deepEqual(treeApp.screen(), ["  Item 6", "  Item 7", "  Item 8"])
+  treeApp.press("home")
+  assert.deepEqual(treeApp.screen(), ["  Item 0", "  Item 1", "  Item 2"])
+})

@@ -117,6 +117,8 @@ const Table = definePrimitive({
     shown: -1,
     /** The height drawn last: a resize scrolls back to the highlight. */
     shownRows: -1,
+    /** Whether the next draw scrolls the highlight into view, even when it didn't move. */
+    reveal: false,
   }),
   api: (context, state) => {
     const navigation = createListNavigation({ loop: context.props().loop ?? true })
@@ -136,8 +138,13 @@ const Table = definePrimitive({
     function current() {
       return state.highlighted.get() || rows()[0]?.value || ""
     }
+    function moveTo(value: string, reason: string, key: Key | null) {
+      const changed = state.highlighted.set(value, reason, key)
+      state.reveal = true
+      return changed
+    }
     function select(value: string, key: Key | null) {
-      state.highlighted.set(value, "item-press", key)
+      moveTo(value, "item-press", key)
       return state.value.set(value, key ? "item-press" : "imperative", key)
     }
     function navigate(key: Key) {
@@ -146,7 +153,7 @@ const Table = definePrimitive({
       const moved = navigation.moveIndex(list.length, indexOf(at), key)
       const value = moved === null ? undefined : list[moved]?.value
       if (value !== undefined) {
-        state.highlighted.set(value, "list-navigation", key)
+        moveTo(value, "list-navigation", key)
         return true
       }
       if (key.name === "char" && key.text !== " " && !key.ctrl && !key.alt) {
@@ -158,7 +165,7 @@ const Table = definePrimitive({
           key,
         )
         if (found !== null) {
-          state.highlighted.set(found, "list-navigation", key)
+          moveTo(found, "list-navigation", key)
           return true
         }
       }
@@ -175,8 +182,8 @@ const Table = definePrimitive({
       current,
       /** The highlighted row's index in `rows`, or -1. */
       index: () => indexOf(current()),
-      /** Moves the highlight to a row. */
-      highlight: (value: string) => state.highlighted.set(value, "imperative", null),
+      /** Moves the highlight to a row, and scrolls it into view. */
+      highlight: (value: string) => moveTo(value, "imperative", null),
       /** Picks a row. */
       select,
       /** What a key does in the table, as `Content` does with it. True when it did something. */
@@ -272,8 +279,13 @@ const Table = definePrimitive({
         // The view follows the highlight when the highlight moves, not when the wheel moved the
         // view away from it.
         let offset = Math.min(content.state.offset, Math.max(0, rows.length - visible))
-        if (index !== content.state.shown || visible !== content.state.shownRows) {
+        if (
+          content.state.reveal ||
+          index !== content.state.shown ||
+          visible !== content.state.shownRows
+        ) {
           offset = scrollIntoView(offset, index, visible, rows.length)
+          content.state.reveal = false
           content.state.shown = index
           content.state.shownRows = visible
         }
