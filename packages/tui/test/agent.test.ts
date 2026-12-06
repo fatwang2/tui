@@ -354,7 +354,7 @@ test("a hidden component that takes the keys is denied unless the policy allows 
   assert.equal(result.ok, false)
   assert.equal(result.error, "allowed type: refused")
   assert.deepEqual(state, { allowed: "x", denied: "" })
-  assert.deepEqual(calls, ["allowed", "denied"])
+  assert.deepEqual(calls, ["allowed", "start", "denied"])
 })
 
 test("a focus step refuses when its onFocus redirects to a denied component", () => {
@@ -954,8 +954,166 @@ test("a throwing focus callback leaves the focus gate open", () => {
   })
   const agent = createAgent(app)
   assert.throws(() => agent.act({ steps: [{ ref: "second", action: "focus", args: [] }] }), /boom/)
-  assert.equal(app.focused(), "second/field")
-  app.press("tab")
+  assert.equal(app.focused(), "first/field")
+  assert.equal(app.focus("third"), true)
   assert.equal(app.focused(), "third/field")
   assert.equal(thirdFocus, 1)
+})
+
+test("moving focus off a denied component does not deliver its onBlur", () => {
+  let deniedBlur = 0
+  let allowedFocus = 0
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          onBlur: () => {
+            deniedBlur++
+          },
+        },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "allowed",
+          onFocus: () => {
+            allowedFocus++
+          },
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  assert.equal(app.focused(), "denied/field")
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "focus", args: [] }],
+  })
+  assert.equal(result.ok, true, result.error)
+  assert.equal(deniedBlur, 0)
+  assert.equal(allowedFocus, 1)
+  assert.equal(app.focused(), "allowed/field")
+})
+
+test("a throwing callback after a redirect restores the pre-step focus", () => {
+  let deniedFocus = 0
+  const app = createTestApp({
+    columns: 20,
+    rows: 3,
+    view: (frame) => {
+      Input.Root(frame, { id: "start" }, (root) =>
+        Input.Field(root, { ...frame.rect, y: 0, rows: 1 }),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "allowed",
+          onFocus: () => {
+            frame.focus("denied")
+            throw new Error("boom")
+          },
+        },
+        (root) => Input.Field(root, { ...frame.rect, y: 1, rows: 1 }),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          onFocus: () => {
+            deniedFocus++
+          },
+        },
+        (root) => Input.Field(root, { ...frame.rect, y: 2, rows: 1 }),
+      )
+    },
+  })
+  assert.throws(
+    () => createAgent(app).act({ steps: [{ ref: "allowed", action: "focus", args: [] }] }),
+    /boom/,
+  )
+  assert.equal(app.focused(), "start/field")
+  app.frame.redraw()
+  app.settle()
+  assert.equal(deniedFocus, 0)
+  assert.equal(app.focused(), "start/field")
+})
+
+test("focus callbacks keep the reason a Tab caused", () => {
+  const events: string[] = []
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "first",
+          onFocus: (details) => events.push(`focus ${details.reason}`),
+          onBlur: (details) => events.push(`blur ${details.reason}`),
+        },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        {
+          id: "second",
+          onFocus: (details) => events.push(`focus ${details.reason}`),
+          onBlur: (details) => events.push(`blur ${details.reason}`),
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  events.length = 0
+  const result = createAgent(app).act({
+    steps: [{ ref: "first", action: "press", args: ["tab"] }],
+  })
+  assert.equal(result.ok, true, result.error)
+  assert.deepEqual(events, ["blur tab", "focus tab"])
+})
+
+test("dialog restoration keeps the restore reason", () => {
+  const childReasons: string[] = []
+  const backgroundReasons: string[] = []
+  const state = { open: false }
+  const app = createTestApp({
+    columns: 24,
+    rows: 4,
+    view: (frame) => {
+      const [background, front] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        {
+          id: "bg",
+          onFocus: (details) => backgroundReasons.push(details.reason),
+        },
+        (root) => Input.Field(root, background),
+      )
+      Dialog.Root(
+        frame,
+        { id: "dialog", open: state.open, onOpenChange: (open) => (state.open = open) },
+        (dialog) =>
+          Dialog.Content(dialog, front, (content) => {
+            Input.Root(
+              frame,
+              { id: "child", onFocus: (details) => childReasons.push(details.reason) },
+              (root) => Input.Field(root, content.rect),
+            )
+          }),
+      )
+    },
+  })
+  const agent = createAgent(app)
+  childReasons.length = 0
+  backgroundReasons.length = 0
+  assert.equal(agent.act({ steps: [{ ref: "dialog", action: "open", args: [] }] }).ok, true)
+  assert.deepEqual(childReasons, ["auto"])
+  assert.equal(agent.act({ steps: [{ ref: "dialog", action: "close", args: [] }] }).ok, true)
+  assert.deepEqual(backgroundReasons, ["restore"])
 })

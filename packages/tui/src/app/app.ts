@@ -205,6 +205,8 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     /** The part that takes the focus, or null when the focus goes. */
     part: Focusable | null
     root: string
+    /** Why the focus changed: `tab`, `shift-tab`, `click`, `restore`, `auto`... */
+    reason: string
     /** How many callback redirects led here from the step's own focus change. */
     chain: number
   }
@@ -311,7 +313,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     }
     tx.last = frame.focused
     const part = frame.focusables.find((item) => item.id === frame.focused) ?? null
-    tx.queue.push({ part, root: part ? part.root : "", chain: 0 })
+    tx.queue.push({ part, root: part ? part.root : "", reason: focusReason, chain: 0 })
   }
 
   function beginFocusTransaction() {
@@ -388,18 +390,21 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
             return false
           }
           if ((heard?.id ?? "") !== event.part.id) {
-            if (heard) {
-              heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
+            // An outgoing component the policy denies gets no blur; the step still moves focus.
+            if (heard && check(heard.root)) {
+              heard.onBlur?.({ id: heard.root, part: heard.id, reason: event.reason })
             }
             event.part.onFocus?.({
               id: event.part.root,
               part: event.part.id,
-              reason: "programmatic",
+              reason: event.reason,
             })
             heard = event.part
           }
         } else if (heard) {
-          heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
+          if (check(heard.root)) {
+            heard.onBlur?.({ id: heard.root, part: heard.id, reason: event.reason })
+          }
           heard = null
         }
         settle()
@@ -418,6 +423,13 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       focusHeld = false
       return true
     } catch (failure) {
+      // A callback threw after moving the focus: put the snapshot back behind the gate before
+      // opening it, so the next draw cannot deliver a callback to an unchecked receiver.
+      try {
+        rollbackFocusTransaction(tx, settle)
+      } catch {
+        // The original failure is the one to report.
+      }
       transaction = null
       focusHeld = false
       throw failure
