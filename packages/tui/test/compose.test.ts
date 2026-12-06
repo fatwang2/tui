@@ -1,8 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createTestApp, Input, ScrollArea, text } from "../src/index.ts"
+import { createTestApp, Input, Listbox, ScrollArea, Table, text, Tree } from "../src/index.ts"
 
 const lines = Array.from({ length: 200 }, (_, index) => `line ${index}`)
+const items = Array.from({ length: 20 }, (_, index) => ({
+  value: `v${index}`,
+  label: `item ${index}`,
+}))
+const rows = items.map((item, index) => ({ value: item.value, cells: [`row ${index}`] }))
 
 /** The wheel's report for a cell counted from 0. */
 const wheelDown = (x: number, y: number) => `\x1b[<65;${x + 1};${y + 1}M`
@@ -78,6 +83,18 @@ function wheelSwap() {
     },
   })
   return { app, handled: () => handled, offset: () => offset }
+}
+
+/** Compares one read of arrows and a wheel report with the same keys one read each. */
+function wheelAfterKeys(name: string, make: () => ReturnType<typeof createTestApp>) {
+  const keys = ["\x1b[B", "\x1b[B", "\x1b[B", "\x1b[B", "\x1b[B", wheelDown(1, 1)]
+  const batched = make()
+  batched.input(keys.join(""))
+  const singly = make()
+  for (const key of keys) {
+    singly.input(key)
+  }
+  assert.deepEqual(batched.screen(), singly.screen(), name)
 }
 
 test("ten wheel reports in one read draw once and land where one at a time lands", () => {
@@ -243,6 +260,38 @@ test("a wheel report the app handles draws before the next one in the read", () 
   assert.equal(singly.handled(), 1)
   assert.equal(batched.offset(), singly.offset())
   assert.deepEqual(batched.app.screen(), singly.app.screen())
+})
+
+test("a wheel after keyboard movement starts from the view the keys scrolled to", () => {
+  wheelAfterKeys("listbox", () =>
+    createTestApp({
+      mouse: true,
+      columns: 20,
+      rows: 5,
+      view: (frame) =>
+        Listbox.Root(frame, { id: "list", items }, (root) => Listbox.Content(root, frame.rect)),
+    }),
+  )
+  wheelAfterKeys("table", () =>
+    createTestApp({
+      mouse: true,
+      columns: 20,
+      rows: 6,
+      view: (frame) =>
+        Table.Root(frame, { id: "table", columns: [{ label: "Row" }], rows }, (root) =>
+          Table.Content(root, frame.rect),
+        ),
+    }),
+  )
+  wheelAfterKeys("tree", () =>
+    createTestApp({
+      mouse: true,
+      columns: 20,
+      rows: 5,
+      view: (frame) =>
+        Tree.Root(frame, { id: "tree", items }, (root) => Tree.Content(root, frame.rect)),
+    }),
+  )
 })
 
 test("async redraws and timers still draw after a batch", () => {

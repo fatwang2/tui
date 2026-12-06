@@ -142,19 +142,18 @@ function arrowKey(name: KeyName): Key {
   }
 }
 
+/** Whether a key is a wheel report: one of the mouse's scroll actions. */
+function wheeled(item: Key) {
+  return item.mouse !== undefined && item.mouse.action.startsWith("scroll-")
+}
+
 /**
  * Whether a key only moves a cursor, a selection, or a viewport: a run of them in one read can
  * draw once, at its end. A key that types or acts draws before the next one.
  */
 function navigation(item: Key) {
   if (item.mouse) {
-    const action = item.mouse.action
-    return (
-      action === "scroll-up" ||
-      action === "scroll-down" ||
-      action === "scroll-left" ||
-      action === "scroll-right"
-    )
+    return wheeled(item)
   }
   return (
     item.name === "up" ||
@@ -606,11 +605,16 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
    * draws before the next one too. `unhandled` hears every key no part or the app took, in order.
    */
   function keys(items: readonly Key[], unhandled?: (item: Key) => void) {
+    // Whether the key before this one was a wheel report: a run of them shares one draw.
+    let wheelBefore = false
     for (let index = 0; index < items.length; index++) {
       const item = items[index]
       const moves = navigation(item)
-      // What moved before this key must reach the props it reads.
-      if (dirty && !moves) {
+      const wheel = wheeled(item)
+      // A keyboard movement can move a component's viewport while its draw brings the highlight
+      // into view, so a wheel after one starts from that offset. What moved before any other key
+      // must reach the props it reads.
+      if (dirty && (wheel ? !wheelBefore : !moves)) {
         draw()
       }
       const handled = route(item)
@@ -623,6 +627,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       if (dirty && (!shares || index === items.length - 1)) {
         draw()
       }
+      wheelBefore = wheel
     }
   }
 
