@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { cp, readFile, readdir, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -13,6 +13,18 @@ const entries = {
   tui: new URL(source ? "../index.ts" : "../index.js", import.meta.url).href,
   agent: new URL(source ? "../agent/index.ts" : "../agent/index.js", import.meta.url).href,
   prompt: new URL(source ? "../prompt/prompt.ts" : "../prompt/prompt.js", import.meta.url).href,
+}
+
+/** The package's version, or "" when its manifest can't be read. @internal */
+function packageVersion() {
+  try {
+    const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as {
+      version?: string
+    }
+    return manifest.version ?? ""
+  } catch {
+    return ""
+  }
 }
 
 /**
@@ -82,4 +94,11 @@ async function copyExamples(from: string, to: string) {
   )
 }
 
-export { copyExamples, examplesDirectory, toEntryImports, toPackageImports, typescriptFiles }
+export {
+  copyExamples,
+  examplesDirectory,
+  packageVersion,
+  toEntryImports,
+  toPackageImports,
+  typescriptFiles,
+}

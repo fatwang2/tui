@@ -3,7 +3,7 @@ import { listExamples, type ExampleInfo } from "./examples.ts"
 import { examplesDirectory } from "./files.ts"
 import { scaffold } from "./init.ts"
 import { runLauncher } from "./launcher.ts"
-import { runExample } from "./run.ts"
+import { removeExamples, runExample } from "./run.ts"
 
 const HELP = `tui is a library you import. The tui command runs its examples and scaffolds projects.
 
@@ -39,10 +39,15 @@ function allExamples() {
 
 /** @internal */
 function printExamples(examples: readonly ExampleInfo[]) {
-  const width = Math.max(...examples.map((example) => example.title.length))
-  console.log("tui examples\n")
+  const width = Math.max(...examples.map((example) => example.name.length))
+  console.log("tui examples")
+  let group = ""
   for (const example of examples) {
-    console.log(`  ${example.title.padEnd(width)}  ${example.description}`)
+    if (example.group !== group) {
+      group = example.group
+      console.log(`\n${group}`)
+    }
+    console.log(`  ${example.name.padEnd(width)}  ${example.description}`)
   }
   console.log("\nRun one with: npx tui <name>")
   console.log("Start a project with: npx tui init [directory]")
@@ -95,7 +100,8 @@ async function main(argv: readonly string[]) {
     }
     if (argv.length === 0) {
       const examples = allExamples()
-      if (process.stdin.isTTY && process.stdout.isTTY) {
+      // A terminal that takes no escape sequences gets the list as text, as a pipe does.
+      if (process.stdin.isTTY && process.stdout.isTTY && process.env.TERM !== "dumb") {
         await runLauncher(examples)
       } else {
         printExamples(examples)
@@ -115,7 +121,11 @@ async function main(argv: readonly string[]) {
       process.exitCode = 1
       return
     }
-    process.exitCode = await runExample(name)
+    try {
+      process.exitCode = await runExample(name)
+    } finally {
+      await removeExamples()
+    }
   } catch (error) {
     console.error(`tui: ${error instanceof Error ? error.message : String(error)}`)
     process.exitCode = 1

@@ -165,9 +165,10 @@ test("an unknown example name fails", () => {
 test("npx tui without a terminal prints the examples", () => {
   const result = cli([])
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /tui examples/)
-  assert.match(result.stdout, /Hello/)
-  assert.match(result.stdout, /A chat with an input/)
+  assert.match(result.stdout, /^tui examples\n\nGraphics\n {2}earth +A lit Earth/)
+  assert.match(result.stdout, /\nApps\n/)
+  assert.match(result.stdout, /\n {2}hello +A chat with an input/)
+  assert.doesNotMatch(result.stdout, /\x1b/)
   assert.match(result.stdout, /npx tui <name>/)
 })
 
@@ -181,8 +182,8 @@ test("the launcher lists examples and picks one", () => {
     keys: launcher.keys,
   })
   const screen = app.screen().join("\n")
-  assert.match(screen, /Hello/)
-  assert.match(screen, /A chat with an input/)
+  assert.match(screen, /Hello +The smallest chat/)
+  assert.match(screen, /A lit Earth with clouds, city lights/)
   app.press("down")
   app.press("enter")
   assert.equal(launcher.result(), examples[1]?.name)

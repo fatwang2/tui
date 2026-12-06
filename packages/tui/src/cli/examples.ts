@@ -1,61 +1,225 @@
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
+/** The groups the launcher lists examples in, in order. One with no group here goes last. @internal */
+const GROUPS = [
+  "Graphics",
+  "Dashboards",
+  "Apps",
+  "Components",
+  "Prompts",
+  "Input",
+  "Agents",
+  "Games",
+  "More",
+]
+
 /**
- * One line about each example in the repository's `examples` directory, keyed by its file name
- * without `.ts`. A file with no line here is still listed.
+ * What's known about each example in the repository's `examples` directory, keyed by its file
+ * name without `.ts`: its group, a few words for a narrow list, and one line about it. A file
+ * with no entry here is still listed.
  * @internal
  */
-const lines: Record<string, string> = {
-  "agent-chat": "A coding agent's chat: tools that run, and an answer that streams in as Markdown.",
-  agent: "A list app that agents can read and act on through MCP.",
-  assistant: "A chat that asks a question and streams a Markdown answer.",
-  chat: "A textarea that grows with its text, and a Markdown transcript that follows the newest lines.",
-  components: "A Listbox, Tabs, an Input, a Table, and a Dialog on one screen.",
-  dashboard: "A live dashboard, every pixel drawn again each frame.",
-  deploy: "An inline command: a list, checkboxes, an input, then steps with their timings.",
-  desktop: "Four overlapping windows, dragged by their title bars.",
-  driven: "A file picker, and an agent using it through snapshot and act.",
-  earth: "A lit Earth with clouds, city lights, and requests between cities.",
-  ember: "A cave shooter in pixel art: sprites, a tilemap, a camera, collision, and a fixed step.",
-  events: "Every key with its modifiers, pastes, clicks, and the wheel.",
-  finder: "A palette over 12,480 files and commands, searched on every key.",
-  fireworks: "Fireworks over a bay at night, with a skyline and its reflection in the water.",
-  fluid: "A fluid simulation that carries colored ink, stirred by the pointer.",
-  glide:
-    "Springs and transitions: a gliding highlight, a sliding panel, counting numbers, and moving rows.",
-  globe: "A globe in braille dots, with requests arcing between cities.",
-  graph: "A monorepo's packages as a graph on springs.",
-  hello: "A chat with an input at the bottom and a log that stays at its newest line.",
-  image: "A Mandelbrot image from a pixel buffer.",
-  ink: "A fluid simulation that carries ink over paper.",
-  keys: "The terminal and cells without runApp: a box, a line being typed, and every key that arrives.",
-  koi: "A pond seen from above. Click to drop food and the fish swim to it.",
-  layout: "Every rect on the screen from split, inset, and center, sized as it flows each frame.",
-  logs: "A live request log in columns, filtered as you type.",
-  markdown: "A message that streams in as Markdown: a heading, lists, a code block, and a table.",
-  maze: "A first-person walk through a hall of light, raycast and shaded per pixel.",
-  million: "A million-line log that adds lines and filters while you type.",
-  motion: "Balls on a canvas, a chart, a meter, a sparkline, and movement while keys are held.",
-  picker:
-    "An input that filters a list, tabs, a scroll log, a dialog that adds an item, and an agent server.",
-  prompt: "Text, select, confirm, and spinner prompts, then their answers.",
-  prompts: "Text, select, and confirm prompts, then spinners and progress bars, below the cursor.",
-  radar: "A weather radar with a storm, a sweeping beam, lightning, and wind barbs.",
-  regions:
+const catalog: Record<string, readonly [group: string, brief: string, line: string]> = {
+  earth: [
+    "Graphics",
+    "A lit Earth with clouds",
+    "A lit Earth with clouds, city lights, and requests between cities.",
+  ],
+  fireworks: [
+    "Graphics",
+    "Fireworks over a bay",
+    "Fireworks over a bay at night, with a skyline and its reflection in the water.",
+  ],
+  fluid: [
+    "Graphics",
+    "Ink in a fluid, stirred",
+    "A fluid simulation that carries colored ink, stirred by the pointer.",
+  ],
+  globe: [
+    "Graphics",
+    "A globe in braille dots",
+    "A globe in braille dots, with requests arcing between cities.",
+  ],
+  image: ["Graphics", "A Mandelbrot image", "A Mandelbrot image from a pixel buffer."],
+  ink: ["Graphics", "Ink flowing over paper", "A fluid simulation that carries ink over paper."],
+  koi: [
+    "Graphics",
+    "A pond of koi to feed",
+    "A pond seen from above. Click to drop food and the fish swim to it.",
+  ],
+  radar: [
+    "Graphics",
+    "A weather radar",
+    "A weather radar with a storm, a sweeping beam, lightning, and wind barbs.",
+  ],
+  shader: [
+    "Graphics",
+    "Ray marching and plasma",
+    "A ray marched torus, a tunnel, and a plasma, at a frame rate.",
+  ],
+  dashboard: [
+    "Dashboards",
+    "A live dashboard",
+    "A live dashboard, every pixel drawn again each frame.",
+  ],
+  graph: ["Dashboards", "Packages on springs", "A monorepo's packages as a graph on springs."],
+  regions: [
+    "Dashboards",
+    "A deploy across a globe",
     "A deployment reaching six regions as arcs over a lit globe, with each region's latency.",
-  rendering: "The whole screen drawn again every frame, with each changed cell lit and counted.",
-  ridgeline: "Latency histograms as ridges of braille dots that move back as new ones arrive.",
-  rollout: "A rolling deploy across nine nodes, drawn as blocks seen from above.",
-  runner: "A run down a server aisle, steered with Left and Right.",
-  shader: "A ray marched torus, a tunnel, and a plasma, at a frame rate.",
-  shooter:
-    "A first-person shooter, raycast per pixel. Walk with W, turn with A and D, fire with Space.",
-  table: "A table of runs, with a row picked and a value copied to the clipboard.",
-  trace:
+  ],
+  ridgeline: [
+    "Dashboards",
+    "Ridges of latency",
+    "Latency histograms as ridges of braille dots that move back as new ones arrive.",
+  ],
+  rollout: [
+    "Dashboards",
+    "A rolling deploy in blocks",
+    "A rolling deploy across nine nodes, drawn as blocks seen from above.",
+  ],
+  trace: [
+    "Dashboards",
+    "A trace on a timeline",
     "A request's trace as spans on a timeline. The wheel zooms, a drag pans, and hovering names a span.",
-  unicode:
+  ],
+  chat: [
+    "Apps",
+    "A growing textarea and log",
+    "A textarea that grows with its text, and a Markdown transcript that follows the newest lines.",
+  ],
+  desktop: [
+    "Apps",
+    "Windows you can drag",
+    "Four overlapping windows, dragged by their title bars.",
+  ],
+  finder: [
+    "Apps",
+    "A palette over 12,480 files",
+    "A palette over 12,480 files and commands, searched on every key.",
+  ],
+  hello: [
+    "Apps",
+    "The smallest chat",
+    "A chat with an input at the bottom and a log that stays at its newest line.",
+  ],
+  logs: ["Apps", "A filtered request log", "A live request log in columns, filtered as you type."],
+  million: [
+    "Apps",
+    "A million lines, filtered",
+    "A million-line log that adds lines and filters while you type.",
+  ],
+  table: [
+    "Apps",
+    "A table with a copied value",
+    "A table of runs, with a row picked and a value copied to the clipboard.",
+  ],
+  components: [
+    "Components",
+    "Five components, one screen",
+    "A Listbox, Tabs, an Input, a Table, and a Dialog on one screen.",
+  ],
+  glide: [
+    "Components",
+    "Springs and transitions",
+    "Springs and transitions: a gliding highlight, a sliding panel, counting numbers, and moving rows.",
+  ],
+  layout: [
+    "Components",
+    "Split, inset, and center",
+    "Every rect on the screen from split, inset, and center, sized as it flows each frame.",
+  ],
+  markdown: [
+    "Components",
+    "Markdown as it streams",
+    "A message that streams in as Markdown: a heading, lists, a code block, and a table.",
+  ],
+  motion: [
+    "Components",
+    "Canvas, chart, and meter",
+    "Balls on a canvas, a chart, a meter, a sparkline, and movement while keys are held.",
+  ],
+  picker: [
+    "Components",
+    "Input, list, tabs, dialog",
+    "An input that filters a list, tabs, a scroll log, a dialog that adds an item, and an agent server.",
+  ],
+  rendering: [
+    "Components",
+    "Each changed cell, lit",
+    "The whole screen drawn again every frame, with each changed cell lit and counted.",
+  ],
+  deploy: [
+    "Prompts",
+    "An inline deploy command",
+    "An inline command: a list, checkboxes, an input, then steps with their timings.",
+  ],
+  prompt: [
+    "Prompts",
+    "Prompts and their answers",
+    "Text, select, confirm, and spinner prompts, then their answers.",
+  ],
+  prompts: [
+    "Prompts",
+    "Prompts, spinners, progress",
+    "Text, select, and confirm prompts, then spinners and progress bars, below the cursor.",
+  ],
+  events: [
+    "Input",
+    "Keys, pastes, and the mouse",
+    "Every key with its modifiers, pastes, clicks, and the wheel.",
+  ],
+  keys: [
+    "Input",
+    "The terminal without runApp",
+    "The terminal and cells without runApp: a box, a line being typed, and every key that arrives.",
+  ],
+  unicode: [
+    "Input",
+    "Wide and joined characters",
     "Wide characters, emoji sequences, flags, keycaps, and combining marks, one cluster to a cell.",
+  ],
+  agent: [
+    "Agents",
+    "An app driven through MCP",
+    "A list app that agents can read and act on through MCP.",
+  ],
+  "agent-chat": [
+    "Agents",
+    "A coding agent's chat",
+    "A coding agent's chat: tools that run, and an answer that streams in as Markdown.",
+  ],
+  assistant: [
+    "Agents",
+    "A streamed Markdown answer",
+    "A chat that asks a question and streams a Markdown answer.",
+  ],
+  driven: [
+    "Agents",
+    "An agent using a picker",
+    "A file picker, and an agent using it through snapshot and act.",
+  ],
+  ember: [
+    "Games",
+    "A cave shooter in pixel art",
+    "A cave shooter in pixel art: sprites, a tilemap, a camera, collision, and a fixed step.",
+  ],
+  maze: [
+    "Games",
+    "A raycast hall of light",
+    "A first-person walk through a hall of light, raycast and shaded per pixel.",
+  ],
+  runner: [
+    "Games",
+    "A run down a server aisle",
+    "A run down a server aisle, steered with Left and Right.",
+  ],
+  shooter: [
+    "Games",
+    "A first-person shooter",
+    "A first-person shooter, raycast per pixel. Walk with W, turn with A and D, fire with Space.",
+  ],
 }
 
 /** An example, as the launcher and `init` list it. @internal */
@@ -66,6 +230,12 @@ interface ExampleInfo {
   title: string
   /** One line about what it shows. */
   description: string
+  /** A few words about it, for a narrow list. */
+  brief: string
+  /** The group the launcher lists it in. */
+  group: string
+  /** Its file. */
+  file: string
 }
 
 /** @internal */
@@ -75,21 +245,27 @@ function titleOf(name: string) {
 }
 
 /** @internal */
-function describe(name: string): ExampleInfo {
+function describe(name: string, directory: string = ""): ExampleInfo {
+  const known = catalog[name]
   return {
     name,
     title: titleOf(name),
-    description: lines[name] ?? "",
+    description: known?.[2] ?? "",
+    brief: known?.[1] ?? "",
+    group: known?.[0] ?? "More",
+    file: directory ? join(directory, `${name}.ts`) : "",
   }
 }
 
-/** The examples in a directory, in name order, with a line about each. @internal */
+/** The examples in a directory, group by group and in name order within each. @internal */
 function listExamples(directory: string) {
   const entries = readdirSync(directory, { withFileTypes: true })
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
-    .map((entry) => describe(entry.name.slice(0, -3)))
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map((entry) => describe(entry.name.slice(0, -3), directory))
+    .toSorted(
+      (a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.name.localeCompare(b.name),
+    )
 }
 
 /** The example's file in a directory, or null when the name isn't one of its files. @internal */
@@ -98,4 +274,4 @@ function exampleFile(directory: string, name: string) {
   return /^[a-z0-9][a-z0-9-]*$/i.test(trimmed) ? join(directory, `${trimmed}.ts`) : null
 }
 
-export { describe, exampleFile, type ExampleInfo, listExamples, titleOf }
+export { describe, exampleFile, type ExampleInfo, GROUPS, listExamples, titleOf }

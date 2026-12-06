@@ -34,7 +34,7 @@ Try the examples without a project:
 $ npx tui
 ```
 
-Choose an example with the arrow keys and press Enter. `npx tui hello` runs one directly.
+Type to filter the list, choose an example with the arrow keys, and press Enter. In a terminal 96 columns or wider, the selected example runs in a pane beside the list. `npx tui hello` runs one directly.
 
 Start a project:
 
