@@ -24,8 +24,96 @@ test("keys, modifiers and sequences", () => {
   for (const newline of ["\n", "\x1b\r", "\x1b[13;2u", "\x1b[27;2;13~"]) {
     assert.deepEqual(names(newline), ["newline"], JSON.stringify(newline))
   }
-  assert.deepEqual(names("\x1b"), ["escape"])
+  const escapeReader = createKeyReader()
+  assert.deepEqual(escapeReader.read("\x1b"), [], "a lone Esc is held for its deadline")
+  assert.deepEqual(
+    escapeReader.flush().map((key) => key.name),
+    ["escape"],
+  )
   assert.deepEqual(names("\x1b[999q"), [], "an unknown sequence is skipped whole")
+})
+
+test("a lone Esc is held for its deadline, then comes as Escape", () => {
+  const reader = createKeyReader({ escapeDelay: 10, sequenceDelay: 20 })
+  assert.deepEqual(reader.read("\x1b"), [])
+  assert.equal(reader.flushDelay(), 10)
+  const [escape] = reader.flush()
+  assert.equal(escape?.name, "escape")
+  assert.equal(escape?.alone, true)
+  assert.equal(reader.flushDelay(), 0)
+  assert.deepEqual(reader.flush(), [], "nothing is released twice")
+})
+
+test("a partial CSI waits longer than a lone Esc and is discarded, not typed", () => {
+  const reader = createKeyReader({ escapeDelay: 10, sequenceDelay: 20 })
+  assert.deepEqual(reader.read("\x1b["), [])
+  assert.equal(reader.flushDelay(), 20)
+  assert.deepEqual(reader.flush(), [], "an unfinished CSI is discarded")
+  assert.deepEqual(
+    reader.read("a").map((key) => key.text),
+    ["a"],
+    "the next read is normal input",
+  )
+})
+
+test("a held Esc joins the rest of a sequence in the next read", () => {
+  const reader = createKeyReader()
+  assert.deepEqual(reader.read("\x1b"), [])
+  const [up] = reader.read("[A")
+  assert.equal(up?.name, "up")
+  assert.equal(reader.flushDelay(), 0)
+})
+
+test("a split CSI with modifiers joins into one key", () => {
+  const reader = createKeyReader()
+  assert.deepEqual(reader.read("\x1b[1;5"), [])
+  const [right] = reader.read("C")
+  assert.equal(right?.name, "right")
+  assert.equal(right?.ctrl, true)
+})
+
+test("a held ESC [ does not eat the next read's text", () => {
+  const reader = createKeyReader()
+  assert.deepEqual(reader.read("\x1b["), [])
+  const [typed] = reader.read("a")
+  assert.equal(typed?.name, "char")
+  assert.equal(typed?.text, "a")
+  assert.equal(typed?.alone, true)
+})
+
+test("a split SGR mouse report is one event wherever it's split", () => {
+  const report = "\x1b[<64;3;7M"
+  for (let split = 1; split < report.length; split++) {
+    const reader = createKeyReader()
+    const keys = [...reader.read(report.slice(0, split)), ...reader.read(report.slice(split))]
+    assert.equal(keys.length, 1, `one key from a split at ${split}`)
+    assert.equal(keys[0]?.name, "mouse", `a mouse key from a split at ${split}`)
+    assert.equal(keys[0]?.mouse?.action, "scroll-up", `scroll-up from a split at ${split}`)
+    assert.equal(keys[0]?.mouse?.x, 2, `the column from a split at ${split}`)
+    assert.equal(keys[0]?.mouse?.y, 6, `the row from a split at ${split}`)
+  }
+})
+
+test("a split bracketed paste stays one paste, start marker and all", () => {
+  const reader = createKeyReader()
+  assert.deepEqual(reader.read("\x1b[20"), [])
+  assert.deepEqual(reader.read("0~two\r\n"), [])
+  assert.equal(reader.flushDelay(), 0, "a paste body is not given up on a deadline")
+  const [paste, after] = reader.read("lines\x1b[201~y")
+  assert.equal(paste?.name, "paste")
+  assert.equal(paste?.text, "two\r\nlines")
+  assert.equal(after?.text, "y")
+})
+
+test("an unfinished OSC prefix is discarded at its deadline", () => {
+  const reader = createKeyReader({ sequenceDelay: 20 })
+  assert.deepEqual(reader.read("\x1b]11;rgb:ffff"), [])
+  assert.equal(reader.flushDelay(), 20)
+  assert.deepEqual(reader.flush(), [])
+  assert.deepEqual(
+    reader.read("y").map((key) => key.text),
+    ["y"],
+  )
 })
 
 test("a paste is one key, across reads, and never acts", () => {
