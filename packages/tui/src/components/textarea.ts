@@ -160,10 +160,23 @@ const Textarea = definePrimitive({
     }
 
     function change(value: string, cursor: number, reason: TextEditReason, key: Key) {
-      const max = context.props().maxLength
-      const edited = max !== undefined && value.length > max ? value.slice(0, max) : value
-      const at = Math.min(cursor, edited.length)
       const before = state.value.get()
+      const max = context.props().maxLength
+      let edited = value
+      let at = Math.min(cursor, value.length)
+      if (max !== undefined && value.length > max && value.length > before.length) {
+        // Only the inserted text gives way: existing text is never dropped.
+        const added = value.length - before.length
+        const room = max - before.length
+        const start = cursor - added
+        if (room <= 0 || start < 0) {
+          return true
+        }
+        const keep = Math.min(added, room)
+        edited =
+          value.slice(0, start) + value.slice(start, start + keep) + value.slice(start + added)
+        at = start + keep
+      }
       if (edited === before || reason === "cursor" || state.value.set(edited, reason, key)) {
         state.cursor = at
         context.redraw()

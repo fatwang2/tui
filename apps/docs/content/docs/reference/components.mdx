@@ -122,21 +122,24 @@ A set of labeled fields that submits once, validates on submit, and shows each e
 
 Parts: `Root`, `Content`. `Content` draws each field's label, field, description, and error. Enter submits from a text field, Ctrl+Enter from a textarea, and Escape calls `onCancel`. An invalid submit marks every field that failed, draws its error under it, and focuses the first invalid field. A field's error clears on the next change that makes it valid. `root.api.values()`, `root.api.value(name)`, `root.api.error(name)`, `root.api.errors()`, `root.api.setValue(name, value)`, `root.api.submit()`, and `root.api.cancel(key)` read and change it. Disabled and read-only fields keep their values but are skipped by Tab. A field's focus id is `<form id>:<field name>/field`.
 
+The form's `agent` setting applies to every field it draws: `"secret"` redacts each field's value in agent snapshots, and `"hidden"` leaves the fields out. A field's own `agent` setting is at least as strict, never less.
+
 Each field is a `FormField`:
 
-| Field                     | Description                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------- |
-| `name`                    | The key in `values` and `onSubmit`.                                                           |
-| `label`                   | Drawn above the field.                                                                        |
-| `type`                    | `"text"` or `"textarea"`.                                                                     |
-| `defaultValue`            | Its text before anyone edits it.                                                              |
-| `placeholder`             | Drawn dimmed while it is empty.                                                               |
-| `description`             | Drawn under the field while it has no error.                                                  |
-| `required`                | Whether an empty value is invalid.                                                            |
-| `readOnly`, `disabled`    | Skip it in Tab. A disabled field is drawn dimmed.                                             |
-| `maxLength`               | The most characters it takes.                                                                 |
-| `rows`                    | How many rows a textarea takes. 3 unless set.                                                 |
-| `validate(value, values)` | An error message, or null. Called at submit, and after a change while the field has an error. |
+| Field                     | Description                                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `name`                    | The key in `values` and `onSubmit`.                                                                                    |
+| `label`                   | Drawn above the field.                                                                                                 |
+| `type`                    | `"text"` or `"textarea"`.                                                                                              |
+| `defaultValue`            | Its text before anyone edits it.                                                                                       |
+| `placeholder`             | Drawn dimmed while it is empty.                                                                                        |
+| `description`             | Drawn under the field while it has no error.                                                                           |
+| `required`                | Whether an empty value is invalid.                                                                                     |
+| `readOnly`, `disabled`    | Skip it in Tab. A disabled field is drawn dimmed.                                                                      |
+| `maxLength`               | The most characters it takes.                                                                                          |
+| `rows`                    | How many rows a textarea takes. 3 unless set.                                                                          |
+| `agent`                   | `"secret"` redacts the field's value, `"hidden"` leaves the field out. The stricter of it and the form's setting wins. |
+| `validate(value, values)` | An error message, or null. Called at submit, and after a change while the field has an error.                          |
 
 ## Dialog
 

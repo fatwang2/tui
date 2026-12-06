@@ -98,7 +98,7 @@ Tab moved the focus from the input to the list. Enter then picked the highlighte
 
 ## Forms
 
-`Form` draws a set of labeled fields and submits them once. A field has `required`, or a `validate(value, values)` that returns an error message or null. An invalid submit draws each message under its field, marks the field invalid, focuses the first invalid field, and does not call `onSubmit`. A field's error clears on the next change that makes it valid. Enter submits from a text field, Ctrl+Enter from a textarea, and Escape calls `onCancel` while it is given. A field's focus id is `<form id>:<field name>/field`, so a test app can read which field has the focus.
+`Form` draws a set of labeled fields and submits them once. A field has `required`, or a `validate(value, values)` that returns an error message or null. An invalid submit draws each message under its field, marks the field invalid, focuses the first invalid field, and does not call `onSubmit`. A field's error clears on the next change that makes it valid. Enter submits from a text field, Ctrl+Enter from a textarea, and Escape calls `onCancel` while it is given. A field's focus id is `<form id>:<field name>/field`, so a test app can read which field has the focus. A form marked `agent: "secret"` redacts every field's value for agents, `agent: "hidden"` leaves the fields out, and a field's own stricter setting wins.
 
 ```ts
 import assert from "node:assert/strict"

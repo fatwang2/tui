@@ -35,6 +35,11 @@ interface FormField {
   maxLength?: number
   /** How many rows a textarea takes. 3 unless set. */
   rows?: number
+  /**
+   * What agents see of this field: `"secret"` reads its value as `"[redacted]"`, `"hidden"` leaves
+   * it out. The stricter of this and the form's setting wins.
+   */
+  agent?: "secret" | "hidden"
   /** Checks the value: an error message, or null. Called at submit, and on a change after an error. */
   validate?: (value: string, values: Readonly<Record<string, string>>) => string | null
 }
@@ -57,6 +62,17 @@ interface FormProps extends RootProps {
 
 const NO_FIELDS: readonly FormField[] = []
 const REQUIRED = "Required"
+const REDACTED = "[redacted]"
+const PRIVACY = ["", "secret", "hidden"] as const
+
+function privacyLevel(agent: "secret" | "hidden" | undefined) {
+  return agent === "hidden" ? 2 : agent === "secret" ? 1 : 0
+}
+
+/** The stricter of a form's and one of its fields' settings for agents. */
+function privacyOf(form: "secret" | "hidden" | undefined, field: "secret" | "hidden" | undefined) {
+  return PRIVACY[Math.max(privacyLevel(form), privacyLevel(field))] || undefined
+}
 
 function check(field: FormField, given: Readonly<Record<string, string>>, value: string) {
   if (field.disabled) {
@@ -248,14 +264,18 @@ const Form = definePrimitive({
   },
   agent: (root) => {
     const state: Record<string, string | number | boolean | readonly string[]> = {}
+    const listed: { value: string; label: string }[] = []
     for (const field of root.api.fields()) {
-      state[field.name] = root.api.value(field.name)
+      const privacy = privacyOf(root.props.agent, field.agent)
+      if (privacy === "hidden") {
+        continue
+      }
+      state[field.name] = privacy === "secret" ? REDACTED : root.api.value(field.name)
+      listed.push({ value: field.name, label: field.label ?? field.name })
     }
     return {
       state,
-      items: root.api
-        .fields()
-        .map((field) => ({ value: field.name, label: field.label ?? field.name })),
+      items: listed,
       actions: {
         setValue: (args) => {
           const name = args[0] ?? ""
@@ -314,10 +334,18 @@ const Form = definePrimitive({
             rows: Math.max(0, Math.min(rows, bottom - y)),
           }
           const message = error ?? field.description
-          const status = { x, y: y + rows, columns, rows: 1 }
+          const status = {
+            x,
+            y: y + rows,
+            columns,
+            rows: Math.max(0, Math.min(1, bottom - y - rows)),
+          }
+          const shown = message !== undefined && status.rows > 0
+          const agent = privacyOf(content.props.agent, field.agent)
           const props = {
             id: `${content.core.id}:${field.name}`,
             label: field.label ?? field.name,
+            agent,
             value: content.api.value(field.name),
             placeholder: field.placeholder,
             description: field.description,
@@ -338,7 +366,7 @@ const Form = definePrimitive({
               { ...props, defaultValue: field.defaultValue, submitShortcut: "mod+enter" },
               (root) => {
                 Textarea.Field(root, rect)
-                if (message) {
+                if (shown) {
                   Textarea.Message(root, status)
                 }
               },
@@ -346,12 +374,12 @@ const Form = definePrimitive({
           } else {
             Input.Root(frame, { ...props, defaultValue: field.defaultValue }, (root) => {
               Input.Field(root, rect)
-              if (message) {
+              if (shown) {
                 Input.Message(root, status)
               }
             })
           }
-          y += rows + (message ? 1 : 0)
+          y += rows + (shown ? 1 : 0)
         }
       },
     })

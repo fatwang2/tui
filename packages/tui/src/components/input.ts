@@ -111,10 +111,25 @@ const Input = definePrimitive({
         return false
       }
       const max = context.props().maxLength
-      const edited =
-        max !== undefined && next.value.length > max
-          ? { ...next, value: next.value.slice(0, max), cursor: Math.min(next.cursor, max) }
-          : next
+      let edited = next
+      if (max !== undefined && next.value.length > max && next.value.length > value.length) {
+        // Only the inserted text gives way: existing text is never dropped.
+        const added = next.value.length - value.length
+        const room = max - value.length
+        const start = next.cursor - added
+        if (room <= 0 || start < 0) {
+          return true
+        }
+        const keep = Math.min(added, room)
+        edited = {
+          ...next,
+          value:
+            next.value.slice(0, start) +
+            next.value.slice(start, start + keep) +
+            next.value.slice(start + added),
+          cursor: start + keep,
+        }
+      }
       if (edited.value === value || state.value.set(edited.value, edited.reason, key)) {
         state.cursor = edited.cursor
         context.redraw()

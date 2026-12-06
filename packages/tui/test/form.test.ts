@@ -1,7 +1,37 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createAgent } from "../src/agent/agent.ts"
-import { createTestApp, Form, type FormField, type Frame, Input, Textarea } from "../src/index.ts"
+import {
+  createTestApp,
+  Form,
+  type FormField,
+  type Frame,
+  Input,
+  Textarea,
+  text,
+} from "../src/index.ts"
+
+function privacySnapshot(agent: "secret" | "hidden") {
+  const app = createTestApp({
+    columns: 20,
+    rows: 6,
+    view: (frame: Frame) =>
+      Form.Root(
+        frame,
+        {
+          id: "private",
+          agent,
+          fields: [
+            { name: "user", label: "User", defaultValue: "ada" },
+            { name: "token", label: "Token", defaultValue: "s3cret" },
+          ],
+          onSubmit: () => {},
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 20, rows: 6 }),
+      ),
+  })
+  return createAgent(app).snapshot()
+}
 
 const fields: readonly FormField[] = [
   { name: "name", label: "Name", required: true },
@@ -201,6 +231,173 @@ test("maxLength stops an input and a textarea at their limit", () => {
   app.press("tab")
   app.type("abcdef")
   assert.deepEqual(app.screen().slice(1, 3), ["abcd", ""])
+})
+
+test("maxLength rejects an insertion that would push existing text out", () => {
+  const state = { input: "abcd", area: "abcd", inputChanges: 0, areaChanges: 0 }
+  const app = createTestApp({
+    columns: 20,
+    rows: 4,
+    view: (frame: Frame) => {
+      Input.Root(
+        frame,
+        {
+          id: "input",
+          value: state.input,
+          maxLength: 4,
+          onValueChange: (value) => {
+            state.input = value
+            state.inputChanges++
+          },
+        },
+        (root) => Input.Field(root, { x: 0, y: 0, columns: 20, rows: 1 }),
+      )
+      Textarea.Root(
+        frame,
+        {
+          id: "area",
+          value: state.area,
+          maxLength: 4,
+          onValueChange: (value) => {
+            state.area = value
+            state.areaChanges++
+          },
+        },
+        (root) => Textarea.Field(root, { x: 0, y: 1, columns: 20, rows: 2 }),
+      )
+    },
+  })
+  app.press("home")
+  app.type("x")
+  assert.equal(state.input, "abcd")
+  assert.equal(state.inputChanges, 0)
+  app.press("tab")
+  app.press("home")
+  app.type("y")
+  assert.equal(state.area, "abcd")
+  assert.equal(state.areaChanges, 0)
+})
+
+test("maxLength truncates only the inserted text when there is room", () => {
+  const state = { input: "abcd", area: "abcd" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 4,
+    view: (frame: Frame) => {
+      Input.Root(
+        frame,
+        {
+          id: "input",
+          value: state.input,
+          maxLength: 5,
+          onValueChange: (value) => (state.input = value),
+        },
+        (root) => Input.Field(root, { x: 0, y: 0, columns: 20, rows: 1 }),
+      )
+      Textarea.Root(
+        frame,
+        {
+          id: "area",
+          value: state.area,
+          maxLength: 5,
+          onValueChange: (value) => (state.area = value),
+        },
+        (root) => Textarea.Field(root, { x: 0, y: 1, columns: 20, rows: 2 }),
+      )
+    },
+  })
+  app.press("home")
+  app.input("\x1b[200~XY\x1b[201~")
+  assert.equal(state.input, "Xabcd")
+  app.press("tab")
+  app.press("home")
+  app.input("\x1b[200~XY\x1b[201~")
+  assert.equal(state.area, "Xabcd")
+})
+
+test("a secret form redacts its fields, and a hidden form hides them", () => {
+  const secret = privacySnapshot("secret")
+  const form = secret.components.find((component) => component.ref === "private")
+  assert.equal(form?.state.user, "[redacted]")
+  assert.equal(form?.state.token, "[redacted]")
+  const field = secret.components.find((component) => component.ref === "private:user")
+  assert.equal(field?.state.value, "[redacted]")
+  assert.deepEqual(field?.items, [])
+  const hidden = privacySnapshot("hidden")
+  assert.equal(
+    hidden.components.some((component) => component.ref.startsWith("private")),
+    false,
+  )
+})
+
+test("a field's own agent setting is at least as strict as the form's", () => {
+  const app = createTestApp({
+    columns: 20,
+    rows: 8,
+    view: (frame: Frame) =>
+      Form.Root(
+        frame,
+        {
+          id: "mixed",
+          fields: [
+            { name: "shown", label: "Shown", defaultValue: "one" },
+            { name: "secret", label: "Secret", defaultValue: "two", agent: "secret" },
+            { name: "hidden", label: "Hidden", defaultValue: "three", agent: "hidden" },
+          ],
+          onSubmit: () => {},
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 20, rows: 8 }),
+      ),
+  })
+  const snapshot = createAgent(app).snapshot()
+  const form = snapshot.components.find((component) => component.ref === "mixed")
+  assert.equal(form?.state.shown, "one")
+  assert.equal(form?.state.secret, "[redacted]")
+  assert.equal("hidden" in (form?.state ?? {}), false)
+  assert.equal(
+    snapshot.components.find((component) => component.ref === "mixed:shown")?.state.value,
+    "one",
+  )
+  assert.equal(
+    snapshot.components.find((component) => component.ref === "mixed:secret")?.state.value,
+    "[redacted]",
+  )
+  assert.equal(
+    snapshot.components.some((component) => component.ref === "mixed:hidden"),
+    false,
+  )
+})
+
+test("a field's message stays inside Form.Content's rect", () => {
+  const app = createTestApp({
+    columns: 20,
+    rows: 8,
+    view: (frame: Frame) => {
+      Form.Root(
+        frame,
+        {
+          id: "short",
+          fields: [
+            { name: "first", label: "First", required: true },
+            { name: "second", label: "Second", required: true },
+          ],
+          onSubmit: () => {},
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 20, rows: 5 }),
+      )
+      text(frame, 0, 5, "BELOW")
+    },
+  })
+  app.press("enter")
+  assert.deepEqual(app.screen().slice(0, 7), [
+    "First *",
+    "",
+    "Required",
+    "Second *",
+    "",
+    "BELOW",
+    "",
+  ])
 })
 
 test("an input's error is drawn in the destructive style, and its message replaces the description", () => {
