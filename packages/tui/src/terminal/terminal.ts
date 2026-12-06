@@ -40,8 +40,14 @@ interface TerminalOutput {
 
 /** @experimental */
 interface TerminalOptions {
-  /** Gets every key, paste and reply. */
+  /** Gets every key, paste and reply, one at a time. */
   onKey: (key: Key) => void
+  /**
+   * Gets every key one read from the terminal produced, in order: an app can draw once for a
+   * read that only moved a cursor, a selection, or a viewport. When it isn't given, `onKey` gets
+   * the keys one at a time instead.
+   */
+  onKeys?: (keys: Key[]) => void
   /** Where keys come from: stdin by default. */
   input?: TerminalInput
   /** Where frames and control sequences go: stdout by default. */
@@ -247,8 +253,16 @@ function bindTerminal(options: TerminalOptions) {
     if (!bound) {
       return
     }
-    for (const key of reader.read(decoder.decode(chunk, { stream: true }))) {
-      options.onKey(key)
+    const keys = reader.read(decoder.decode(chunk, { stream: true }))
+    if (keys.length === 0) {
+      return
+    }
+    if (options.onKeys) {
+      options.onKeys(keys)
+    } else {
+      for (const key of keys) {
+        options.onKey(key)
+      }
     }
   }
   const onResize = () => {

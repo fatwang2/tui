@@ -29,6 +29,7 @@ import {
   type TerminalOutput,
 } from "../terminal/terminal.ts"
 import type { AgentApp } from "../agent/agent.ts"
+import { takeControlledChange } from "../primitive/primitive.ts"
 import { createFrame, type Focusable, type Frame } from "./frame.ts"
 import { defaultTheme, type Theme } from "./theme.ts"
 
@@ -128,6 +129,32 @@ function arrowKey(name: KeyName): Key {
   }
 }
 
+/**
+ * Whether a key only moves a cursor, a selection, or a viewport: a run of them in one read can
+ * draw once, at its end. A key that types or acts draws before the next one.
+ */
+function navigation(item: Key) {
+  if (item.mouse) {
+    const action = item.mouse.action
+    return (
+      action === "scroll-up" ||
+      action === "scroll-down" ||
+      action === "scroll-left" ||
+      action === "scroll-right"
+    )
+  }
+  return (
+    item.name === "up" ||
+    item.name === "down" ||
+    item.name === "left" ||
+    item.name === "right" ||
+    item.name === "home" ||
+    item.name === "end" ||
+    item.name === "pageup" ||
+    item.name === "pagedown"
+  )
+}
+
 function inside(rect: Rect, x: number, y: number) {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.columns && y < rect.y + rect.rows
 }
@@ -187,6 +214,8 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.delta = frame.generation ? Math.max(0, now - frame.time) : 0
     frame.time = now
     compose()
+    // The props a controlled change made are the frame's now.
+    takeControlledChange()
   }
 
   // Why the focus last moved, for the next `onFocus` and `onBlur`.
@@ -543,6 +572,30 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     return handled
   }
 
+  /**
+   * Routes the keys one read from the terminal gave, in order. Keys that only move a cursor, a
+   * selection, or a viewport draw once at the end of the read; a key that types or acts draws
+   * before the next one, and so does a key that changed a controlled value. `unhandled` hears
+   * every key no part or the app took, in order.
+   */
+  function keys(items: readonly Key[], unhandled?: (item: Key) => void) {
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index]
+      const moves = navigation(item)
+      // What moved before this key must reach the props it reads.
+      if (dirty && !moves) {
+        draw()
+      }
+      if (!route(item) && unhandled) {
+        unhandled(item)
+      }
+      const controlled = takeControlledChange()
+      if (dirty && (!moves || controlled || index === items.length - 1)) {
+        draw()
+      }
+    }
+  }
+
   // When each held key was last pressed or repeated, by its base.
   const held = new Map<string, number>()
   // The terminal says when a key is let go: once it has, only that ends a hold.
@@ -725,6 +778,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     styles,
     draw,
     key,
+    keys,
     press,
     type,
     screen,
@@ -971,6 +1025,14 @@ function runApp(options: AppOptions) {
     !plain &&
     graphicsOf(process.env) &&
     (options.colors ?? colorDepthOf(process.env)) === "truecolor"
+  /** A key no part and no app callback took: the app's own shortcuts. */
+  function unhandled(item: Key) {
+    if (matchesShortcut(item, "ctrl+c")) {
+      interrupt(130)
+    } else if (matchesShortcut(item, "ctrl+z")) {
+      terminal?.suspend()
+    }
+  }
   terminal = bindTerminal({
     input: options.input,
     output: options.output,
@@ -979,15 +1041,11 @@ function runApp(options: AppOptions) {
     keyEvents: options.heldKeys ?? false,
     mouse: options.mouse === true && !inline,
     onKey: (item) => {
-      if (loop.key(item)) {
-        return
-      }
-      if (matchesShortcut(item, "ctrl+c")) {
-        interrupt(130)
-      } else if (matchesShortcut(item, "ctrl+z")) {
-        terminal?.suspend()
+      if (!loop.key(item)) {
+        unhandled(item)
       }
     },
+    onKeys: (items) => loop.keys(items, unhandled),
     onResize: (size) => {
       renderer.resize(size.columns)
       loop.resize(size.columns, height(size.rows))
@@ -1075,9 +1133,7 @@ function createTestApp(
   }
 
   function input(data: string) {
-    for (const item of reader.read(data)) {
-      loop.key(item)
-    }
+    loop.keys(reader.read(data))
     settle()
   }
 

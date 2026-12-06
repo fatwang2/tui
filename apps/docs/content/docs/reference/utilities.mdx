@@ -39,7 +39,8 @@ See [Keybindings](/docs/concepts/keybindings) for the binding fields and an exam
 
 | Option      | Description                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
-| `onKey`     | Gets every key, paste, and reply.                                                                       |
+| `onKey`     | Gets every key, paste, and reply, one at a time.                                                        |
+| `onKeys`    | Gets each read's keys together, in order; `onKey` is the fallback when it is not given.                 |
 | `onResize`  | Called with `{ columns, rows }` when the terminal changes size.                                         |
 | `inline`    | Keeps the main screen and draws in the rows below the cursor.                                           |
 | `onRestore` | Returns the bytes to write before the terminal is put back, such as an inline frame's end.              |
