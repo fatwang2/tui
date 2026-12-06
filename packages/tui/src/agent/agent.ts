@@ -153,12 +153,9 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
   }
 
   function focus(entry: AgentEntry) {
-    const target = app.frame.focusables.find((item) => item.id.startsWith(`${entry.ref}/`))
-    if (!target) {
+    if (!app.frame.focus(entry.ref)) {
       return `${entry.ref} takes no keys`
     }
-    app.frame.focused = target.id
-    app.frame.redraw()
     app.settle()
     return ""
   }
