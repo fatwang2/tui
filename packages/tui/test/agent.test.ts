@@ -145,6 +145,21 @@ test("a snapshot rounds a secret part's fractional rect out to whole cells", () 
   assert.equal(app.screen()[0], "s3cret")
 })
 
+test("a snapshot covers the row a negative fractional origin draws", () => {
+  const app = createTestApp({
+    columns: 12,
+    rows: 2,
+    view: (frame: Frame) =>
+      Input.Root(frame, { id: "secret", agent: "secret", defaultValue: "s3cret" }, (root) =>
+        Input.Field(root, { x: -0.5, y: -0.5, columns: 7, rows: 0.25 }),
+      ),
+  })
+  const { screen } = createAgent(app).snapshot()
+  assert.equal(screen[0], "#######", "the renderer draws row 0, so row 0 is private")
+  assert.equal(JSON.stringify(screen).includes("s3cret"), false)
+  assert.equal(app.screen()[0], "s3cret")
+})
+
 test("a private cell beside a wide character masks or blanks the whole character", () => {
   const app = createTestApp({
     columns: 10,

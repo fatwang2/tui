@@ -104,12 +104,20 @@ function screenFor(frame: Frame) {
   const privacy = new Uint8Array(columns * rows)
   for (const part of privateParts) {
     const level = part.privacy === "hidden" ? 2 : 1
-    // Outward: the renderer drops a fractional origin and keeps whole cells, so cover every cell
-    // the rect touches.
+    // Outward, then clipped to the screen: cover every cell the rect touches.
     const left = Math.max(0, Math.floor(part.rect.x))
-    const top = Math.max(0, Math.floor(part.rect.y))
+    let top = Math.max(0, Math.floor(part.rect.y))
     const right = Math.min(columns, Math.ceil(part.rect.x + part.rect.columns))
-    const bottom = Math.min(rows, Math.ceil(part.rect.y + part.rect.rows))
+    let bottom = Math.min(rows, Math.ceil(part.rect.y + part.rect.rows))
+    // The renderer starts at `y | 0` and draws each row at `y + row`, so a negative fraction can
+    // draw rows that the rounded rect ends above.
+    const count = Math.max(1, Math.ceil(part.rect.rows))
+    const first = part.rect.y | 0
+    const last = (part.rect.y + count - 1) | 0
+    if (last >= 0 && first < rows) {
+      top = Math.min(top, Math.max(0, first))
+      bottom = Math.max(bottom, Math.min(rows, last + 1))
+    }
     for (let y = top; y < bottom; y++) {
       const row = y * columns
       for (let x = left; x < right; x++) {
