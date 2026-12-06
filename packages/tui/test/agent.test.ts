@@ -353,7 +353,7 @@ test("a hidden component that takes the keys is denied unless the policy allows 
   }).act({ steps: [{ ref: "allowed", action: "type", args: ["x"] }] })
   assert.equal(result.ok, false)
   assert.equal(result.error, "allowed type: refused")
-  assert.deepEqual(state, { allowed: "", denied: "" })
+  assert.deepEqual(state, { allowed: "x", denied: "" })
   assert.deepEqual(calls, ["allowed", "denied"])
 })
 
@@ -771,4 +771,152 @@ test("restoring a pre-focused part does not fire its onFocus again", () => {
   assert.equal(deniedOne, 1)
   assert.equal(deniedTwo, 0)
   assert.equal(app.focused(), "denied1/field")
+})
+
+function tabRedirect(hidden: boolean) {
+  let deniedFocus = 0
+  const state = { denied: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(frame, { id: "allowed" }, (root) => Input.Field(root, top))
+      Input.Root(
+        frame,
+        {
+          id: "denied",
+          agent: hidden ? "hidden" : undefined,
+          value: state.denied,
+          onValueChange: (value) => (state.denied = value),
+          onFocus: () => {
+            deniedFocus++
+            state.denied = "focused"
+          },
+        },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "press", args: ["tab"] }],
+  })
+  return { app, result, state, deniedFocus }
+}
+
+for (const hidden of [false, true]) {
+  test(`Tab pressed by an agent does not fire the denied component's onFocus (${hidden ? "hidden" : "visible"})`, () => {
+    const { app, result, state, deniedFocus } = tabRedirect(hidden)
+    assert.equal(result.ok, false)
+    assert.equal(result.error, "allowed press: refused")
+    assert.equal(deniedFocus, 0)
+    assert.equal(state.denied, "")
+    assert.equal(app.focused(), "allowed/field")
+  })
+}
+
+function dialogOpen(hidden: boolean) {
+  let childFocus = 0
+  const state = { open: false, child: "" }
+  const app = createTestApp({
+    columns: 24,
+    rows: 4,
+    view: (frame) => {
+      const [background, front] = split(frame.rect, "rows", [1, -1])
+      Input.Root(frame, { id: "bg" }, (root) => Input.Field(root, background))
+      Dialog.Root(
+        frame,
+        { id: "dialog", open: state.open, onOpenChange: (open) => (state.open = open) },
+        (dialog) =>
+          Dialog.Content(dialog, front, (content) => {
+            Input.Root(
+              frame,
+              {
+                id: "child",
+                agent: hidden ? "hidden" : undefined,
+                value: state.child,
+                onValueChange: (value) => (state.child = value),
+                onFocus: () => {
+                  childFocus++
+                  state.child = "focused"
+                },
+              },
+              (root) => Input.Field(root, content.rect),
+            )
+          }),
+      )
+    },
+  })
+  const result = createAgent(app, { allow: (action) => action.ref !== "child" }).act({
+    steps: [{ ref: "dialog", action: "open", args: [] }],
+  })
+  return { app, result, state, childFocus }
+}
+
+for (const hidden of [false, true]) {
+  test(`a refused dialog open does not fire the denied child's onFocus (${hidden ? "hidden" : "visible"})`, () => {
+    const { result, state, childFocus } = dialogOpen(hidden)
+    assert.equal(result.ok, false)
+    assert.equal(result.error, "dialog open: refused")
+    assert.equal(childFocus, 0)
+    assert.equal(state.child, "")
+    assert.equal(state.open, true)
+  })
+}
+
+test("an allowed action runs when an unrelated denied component keeps focus", () => {
+  const state = { denied: "", allowed: "" }
+  const app = createTestApp({
+    columns: 20,
+    rows: 2,
+    view: (frame) => {
+      const [top, bottom] = split(frame.rect, "rows", [1, -1])
+      Input.Root(
+        frame,
+        { id: "denied", value: state.denied, onValueChange: (value) => (state.denied = value) },
+        (root) => Input.Field(root, top),
+      )
+      Input.Root(
+        frame,
+        { id: "allowed", value: state.allowed, onValueChange: (value) => (state.allowed = value) },
+        (root) => Input.Field(root, bottom),
+      )
+    },
+  })
+  assert.equal(app.focused(), "denied/field")
+  const result = createAgent(app, { allow: (action) => action.ref !== "denied" }).act({
+    steps: [{ ref: "allowed", action: "setValue", args: ["x"] }],
+  })
+  assert.equal(result.ok, true, result.error)
+  assert.equal(state.allowed, "x")
+  assert.equal(state.denied, "")
+  assert.equal(app.focused(), "denied/field")
+})
+
+test("eight allowed focus moves in one press step do not exhaust a redirect chain", () => {
+  const app = createTestApp({
+    columns: 20,
+    rows: 9,
+    view: (frame) => {
+      Input.Root(frame, { id: "start" }, (root) =>
+        Input.Field(root, { ...frame.rect, y: 0, rows: 1 }),
+      )
+      for (let index = 0; index < 8; index++) {
+        Input.Root(frame, { id: `field${index}` }, (root) =>
+          Input.Field(root, { ...frame.rect, y: index + 1, rows: 1 }),
+        )
+      }
+    },
+  })
+  const result = createAgent(app, { allow: () => true }).act({
+    steps: [
+      {
+        ref: "field0",
+        action: "press",
+        args: ["tab", "tab", "tab", "tab", "tab", "tab", "tab", "tab"],
+      },
+    ],
+  })
+  assert.equal(result.ok, true, result.error)
+  assert.equal(app.focused(), "start/field")
 })

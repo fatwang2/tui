@@ -134,17 +134,13 @@ interface Frame {
   focus: (id: string) => boolean
   /** @internal Moves the focus to a component's own part by the component's id. */
   focusComponent: (id: string) => boolean
-  /** @internal Holds focus callbacks until `flushFocus` delivers them. */
-  holdFocus: (held: boolean) => void
+  /** @internal Starts recording focus callbacks for one agent step. */
+  beginFocusTransaction: () => void
   /**
-   * @internal Delivers the pending focus callbacks: true when there was one. With `allowed`, a
-   * receiver whose root it refuses gets no callbacks.
+   * @internal Ends the step: settles the view, delivers the queued focus callbacks that `allowed`
+   * permits, or restores the focus snapshot behind the gate. False when it rolled back.
    */
-  flushFocus: (allowed?: (root: string) => boolean) => boolean
-  /** @internal The focused part's id, and the part whose focus callbacks last ran. */
-  focusState: () => { focused: string; heard: string }
-  /** @internal Puts the focus and the heard part back without callbacks. */
-  restoreFocus: (focused: string, heard: string) => boolean
+  endFocusTransaction: (allowed: (root: string) => boolean, settle: () => void) => boolean
 }
 
 let serials = 0
@@ -186,10 +182,8 @@ function createFrame(
     redraw,
     focus: () => false,
     focusComponent: () => false,
-    holdFocus: () => {},
-    flushFocus: () => false,
-    focusState: () => ({ focused: "", heard: "" }),
-    restoreFocus: () => false,
+    beginFocusTransaction: () => {},
+    endFocusTransaction: () => false,
   }
 }
 

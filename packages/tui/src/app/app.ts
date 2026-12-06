@@ -148,6 +148,8 @@ function sameBytes(first: Uint8Array, second: Uint8Array) {
 const ANIMATION_INTERVAL = 1000 / 60
 // Frames kept to measure `fps`: enough for 240 a second.
 const FPS_WINDOW = 240
+// How many focus callbacks one redirect chain may add before a step rolls back.
+const FOCUS_HOPS = 8
 
 /**
  * The loop every app runs: draw, route keys to the focused part, draw again. Tab and Shift+Tab
@@ -177,20 +179,8 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
 
   frame.focus = focus
   frame.focusComponent = focusComponent
-  frame.holdFocus = (held) => {
-    focusHeld = held
-  }
-  frame.flushFocus = deliverFocus
-  frame.focusState = () => ({ focused: frame.focused, heard: focusHeard ? focusHeard.id : "" })
-  frame.restoreFocus = (focused, heard) => {
-    if (focused && !frame.focusables.some((item) => item.id === focused && !item.disabled)) {
-      return false
-    }
-    frame.focused = focused
-    focusHeard = heard ? (frame.focusables.find((item) => item.id === heard) ?? null) : null
-    frame.redraw()
-    return true
-  }
+  frame.beginFocusTransaction = beginFocusTransaction
+  frame.endFocusTransaction = endFocusTransaction
 
   function draw() {
     const now = clock()
@@ -210,6 +200,28 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
   const focusStack: string[] = []
   // The traps drawn in the frame before.
   let openTraps: string[] = []
+
+  interface FocusEvent {
+    /** The part that takes the focus, or null when the focus goes. */
+    part: Focusable | null
+    root: string
+    /** How many callback redirects led here from the step's own focus change. */
+    chain: number
+  }
+
+  interface FocusTransaction {
+    focused: string
+    heard: string
+    openTraps: string[]
+    focusStack: string[]
+    /** The focus callbacks the step would have delivered, in order. */
+    queue: FocusEvent[]
+    /** The focused id the queue last saw. */
+    last: string
+    recording: boolean
+  }
+
+  let transaction: FocusTransaction | null = null
 
   /** While a dialog is open, only its parts take the focus, even when it has none. */
   function candidates() {
@@ -288,6 +300,117 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     }
     focusHeard = next
     focusReason = "auto"
+    return true
+  }
+
+  /** Records the focus callback a draw would have delivered, for the open transaction. */
+  function recordFocus() {
+    const tx = transaction
+    if (!tx || !tx.recording || frame.focused === tx.last) {
+      return
+    }
+    tx.last = frame.focused
+    const part = frame.focusables.find((item) => item.id === frame.focused) ?? null
+    tx.queue.push({ part, root: part ? part.root : "", chain: 0 })
+  }
+
+  function beginFocusTransaction() {
+    transaction = {
+      focused: frame.focused,
+      heard: focusHeard ? focusHeard.id : "",
+      openTraps: openTraps.slice(),
+      focusStack: focusStack.slice(),
+      queue: [],
+      last: frame.focused,
+      recording: true,
+    }
+    focusHeld = true
+  }
+
+  /** Puts the focus and the trap stack back, redraws behind the gate, and drops the queue. */
+  function rollbackFocusTransaction(tx: FocusTransaction, settle: () => void) {
+    tx.recording = false
+    openTraps = tx.openTraps.slice()
+    focusStack.length = 0
+    for (const id of tx.focusStack) {
+      focusStack.push(id)
+    }
+    frame.focused = tx.focused
+    focusHeard = tx.heard ? (frame.focusables.find((item) => item.id === tx.heard) ?? null) : null
+    frame.redraw()
+    settle()
+    // A view that changed during the step, such as an opened dialog, may insist on another part:
+    // let it take the focus without callbacks, so the next draw stays silent.
+    focusHeard = frame.focusables.find((item) => item.id === frame.focused) ?? null
+    focusReason = "auto"
+    transaction = null
+    focusHeld = false
+  }
+
+  function endFocusTransaction(allowed: (root: string) => boolean, settle: () => void) {
+    const tx = transaction
+    if (!tx) {
+      return false
+    }
+    settle()
+    const checked = new Map<string, boolean>()
+    const check = (root: string) => {
+      if (!root) {
+        return true
+      }
+      const known = checked.get(root)
+      if (known !== undefined) {
+        return known
+      }
+      const allowedRoot = allowed(root)
+      checked.set(root, allowedRoot)
+      return allowedRoot
+    }
+    const firstHeard = tx.heard
+      ? (frame.focusables.find((item) => item.id === tx.heard) ?? null)
+      : null
+    for (const event of tx.queue) {
+      if (event.part && !check(event.root)) {
+        rollbackFocusTransaction(tx, settle)
+        return false
+      }
+    }
+    let heard = firstHeard
+    let index = 0
+    while (index < tx.queue.length) {
+      const event = tx.queue[index]
+      index++
+      const queued = tx.queue.length
+      if (event.part) {
+        if (!check(event.root)) {
+          rollbackFocusTransaction(tx, settle)
+          return false
+        }
+        if ((heard?.id ?? "") !== event.part.id) {
+          if (heard) {
+            heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
+          }
+          event.part.onFocus?.({ id: event.part.root, part: event.part.id, reason: "programmatic" })
+          heard = event.part
+        }
+      } else if (heard) {
+        heard.onBlur?.({ id: heard.root, part: heard.id, reason: "programmatic" })
+        heard = null
+      }
+      settle()
+      const chain = event.chain + 1
+      for (let added = queued; added < tx.queue.length; added++) {
+        tx.queue[added].chain = Math.max(tx.queue[added].chain, chain)
+        if (tx.queue[added].chain >= FOCUS_HOPS) {
+          rollbackFocusTransaction(tx, settle)
+          return false
+        }
+      }
+    }
+    focusHeard = heard
+    focusReason = "auto"
+    transaction = null
+    focusHeld = false
     return true
   }
 
@@ -377,7 +500,9 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       compose()
       return
     }
-    if (!focusHeld) {
+    if (transaction) {
+      recordFocus()
+    } else if (!focusHeld) {
       deliverFocus()
     }
   }
