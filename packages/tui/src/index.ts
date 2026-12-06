@@ -69,6 +69,15 @@ export {
   type MouseButton,
 } from "./terminal/keys.ts"
 export {
+  createKeymap,
+  drawHelp,
+  type DrawHelpOptions,
+  type KeyBinding,
+  type KeyHelpEntry,
+  type Keymap,
+  type KeymapOptions,
+} from "./keymap/keymap.ts"
+export {
   bindTerminal,
   type Terminal,
   type TerminalInput,
@@ -78,7 +87,19 @@ export {
 export { clusterAt, clusterEnd, clusterWidth, truncate, widthOf, wrap } from "./text/text.ts"
 export { codePointWidth, isPictographic } from "./text/width.ts"
 export { unicodeVersion } from "./text/width-data.ts"
-export { center, type FocusDetails, type Frame, inset, paint, split, text } from "./app/frame.ts"
+export {
+  align,
+  type Align,
+  center,
+  type FocusDetails,
+  type Frame,
+  inset,
+  paint,
+  split,
+  type SplitSize,
+  type SplitSizeOptions,
+  text,
+} from "./app/frame.ts"
 export { type AppAgent, type AppOptions, createTestApp, runApp, type TestCell } from "./app/app.ts"
 export { defaultTheme, mergeStyles, type Theme } from "./app/theme.ts"
 export {
@@ -112,3 +133,10 @@ export { createMarkdown, drawLines, type Line, type Span } from "./markdown/mark
 export { CheckboxGroup, type CheckboxGroupProps } from "./components/checkbox-group.ts"
 export { Tabs, type TabsProps } from "./components/tabs.ts"
 export { Table, type TableColumn, type TableProps, type TableRow } from "./components/table.ts"
+export {
+  flattenTree,
+  Tree,
+  type TreeItem,
+  type TreeProps,
+  type TreeRow,
+} from "./components/tree.ts"
