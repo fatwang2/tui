@@ -1,7 +1,7 @@
 import { text } from "../app/frame.ts"
 import { mergeStyles } from "../app/theme.ts"
 import { createListNavigation } from "../behaviors/list-navigation.ts"
-import { scrollIntoView } from "../behaviors/scroll.ts"
+import { scrollIntoView, wheelKey, wheelOffset, wheelSteps } from "../behaviors/scroll.ts"
 import { createTypeahead } from "../behaviors/typeahead.ts"
 import type { StyleInput } from "../cells/style.ts"
 import {
@@ -46,6 +46,8 @@ interface TableProps extends RootProps {
   onHighlight?: (value: string, details: ChangeDetails) => void
   /** Whether moving past either end goes around. True unless set. */
   loop?: boolean
+  /** Turns the wheel into Up and Down for this table, moving the highlight. False unless set. */
+  wheelAsArrows?: boolean
 }
 
 const NONE: StyleInput = {}
@@ -88,7 +90,8 @@ function fit(value: string, width: number, align: "left" | "right") {
 
 /**
  * Rows of data under a header, one row to pick. The keys move as a `Listbox`'s do, typeahead
- * matches the first column, and Enter or Space picks the highlighted row.
+ * matches the first column, and Enter or Space picks the highlighted row. The wheel scrolls the
+ * rows and leaves the highlight.
  * @experimental
  */
 const Table = definePrimitive({
@@ -110,6 +113,10 @@ const Table = definePrimitive({
     ),
     /** The first row in view. */
     offset: 0,
+    /** The highlighted index drawn last: the view scrolls to it when it changes. */
+    shown: -1,
+    /** The height drawn last: a resize scrolls back to the highlight. */
+    shownRows: -1,
   }),
   api: (context, state) => {
     const navigation = createListNavigation({ loop: context.props().loop ?? true })
@@ -215,6 +222,29 @@ const Table = definePrimitive({
         content.api.select(row.value, key)
         return true
       },
+      wheel: (key, content) => {
+        if (content.props.wheelAsArrows) {
+          const arrow = wheelKey(key)
+          return arrow ? content.api.navigate(arrow) : false
+        }
+        const ticks = wheelSteps(key)
+        const visible = Math.max(0, content.rect.rows - 1)
+        if (ticks === 0 || visible === 0) {
+          return false
+        }
+        const next = wheelOffset(
+          content.state.offset,
+          ticks,
+          visible,
+          content.api.rows().length,
+          content.frame.wheelRows,
+        )
+        if (next === content.state.offset) {
+          return false
+        }
+        content.state.offset = next
+        return true
+      },
       draw: (content) => {
         const theme = content.frame.theme
         const columns = content.api.columns()
@@ -239,7 +269,14 @@ const Table = definePrimitive({
         const chosen = content.state.value.get()
         const index = Math.max(0, content.api.index())
         const visible = Math.max(0, height - 1)
-        const offset = scrollIntoView(content.state.offset, index, visible, rows.length)
+        // The view follows the highlight when the highlight moves, not when the wheel moved the
+        // view away from it.
+        let offset = Math.min(content.state.offset, Math.max(0, rows.length - visible))
+        if (index !== content.state.shown || visible !== content.state.shownRows) {
+          offset = scrollIntoView(offset, index, visible, rows.length)
+          content.state.shown = index
+          content.state.shownRows = visible
+        }
         content.state.offset = offset
         for (let row = 0; row < visible && offset + row < rows.length; row++) {
           const item = rows[offset + row]
