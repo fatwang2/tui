@@ -63,6 +63,8 @@ interface TerminalOptions {
    * Terminals with the kitty keyboard protocol send them; others send presses as before.
    */
   keyEvents?: boolean
+  /** @internal Runs synchronously as a signal ends the app, before the terminal is put back. */
+  onSignalStart?: () => void
   /**
    * Runs when SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the app, after the terminal is put back:
    * its promise is awaited, up to two seconds, before the process exits with the signal's code.
@@ -427,6 +429,11 @@ function bindTerminal(options: TerminalOptions) {
       return
     }
     terminating = true
+    try {
+      options.onSignalStart?.()
+    } catch {
+      // Stopping the app comes before the terminal is put back; its failure must not keep it.
+    }
     leave()
     const timer = setTimeout(() => process.exit(code), SIGNAL_TIMEOUT)
     try {

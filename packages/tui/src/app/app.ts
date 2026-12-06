@@ -835,6 +835,8 @@ function runApp(options: AppOptions) {
   let due = 0
   let stoppedWith: number | null = null
   let awaiting = false
+  // A signal ends the app: the loop stops before the terminal is put back, so no frame follows it.
+  let halted = false
   let settleDone: ((code: number) => void) | null = null
   const completion = new Promise<number>((resolve) => {
     settleDone = resolve
@@ -862,7 +864,7 @@ function runApp(options: AppOptions) {
 
   function paint(final = false) {
     pending = false
-    if (!terminal) {
+    if (!terminal || halted) {
       return
     }
     if (loop.dirty) {
@@ -902,7 +904,7 @@ function runApp(options: AppOptions) {
 
   function animateFrame() {
     animator = null
-    if (terminal) {
+    if (terminal && !halted) {
       loop.frame.redraw()
     }
   }
@@ -910,7 +912,7 @@ function runApp(options: AppOptions) {
   /** Draws a frame each `interval`, on time: a late one doesn't make the next come sooner. */
   function tick() {
     ticker = null
-    if (!terminal) {
+    if (!terminal || halted) {
       return
     }
     loop.frame.redraw()
@@ -920,11 +922,24 @@ function runApp(options: AppOptions) {
   }
 
   loop.onDirty(() => {
-    if (!pending) {
+    if (!pending && !halted) {
       pending = true
       setImmediate(paint)
     }
   })
+
+  /** Stops the timers and animation before a signal puts the terminal back. */
+  function halt() {
+    halted = true
+    if (ticker) {
+      clearTimeout(ticker)
+      ticker = null
+    }
+    if (animator) {
+      clearTimeout(animator)
+      animator = null
+    }
+  }
 
   /**
    * Gives the terminal back, and leaves an inline app's last frame on screen: drawn again first,
@@ -1032,6 +1047,7 @@ function runApp(options: AppOptions) {
     keyEvents: options.heldKeys ?? false,
     mouse: options.mouse === true && !inline,
     onSignal: options.onSignal,
+    onSignalStart: halt,
     onKey: (item) => {
       if (loop.key(item)) {
         return
