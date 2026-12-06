@@ -504,15 +504,20 @@ function createKeyReader(options: KeyReaderOptions = {}) {
           const parsed = csiKey(chunk.slice(index + 2, end), chunk[end] ?? "")
           if (parsed) {
             keys.push(parsed)
-          } else if (end === index + 2) {
-            // A bare introducer and an unknown final byte: the prefix was abandoned, so the
-            // byte is typed text rather than the sequence's swallowed end.
-            const point = chunk.codePointAt(end)
-            if (point !== undefined && point >= 0x20 && point !== 0x7f) {
-              keys.push(key("char", String.fromCodePoint(point)))
-            }
+            index = end + 1
+            continue
           }
-          index = end + 1
+          // The byte that ended the sequence can be the first unit of a non-BMP character.
+          // Step over the whole character, whether it's typed or discarded, so its trailing
+          // surrogate is never read as a key of its own.
+          const point = chunk.codePointAt(end)
+          const width = point !== undefined && point > 0xffff ? 2 : 1
+          if (point !== undefined && end === index + 2 && point >= 0x20 && point !== 0x7f) {
+            // A bare introducer and an unknown final byte: the prefix was abandoned, so the
+            // character is typed text rather than the sequence's swallowed end.
+            keys.push(key("char", String.fromCodePoint(point)))
+          }
+          index = end + width
           continue
         }
         if (next === undefined) {
@@ -548,7 +553,9 @@ function createKeyReader(options: KeyReaderOptions = {}) {
         typed++
       }
     }
-    if (typed === 1) {
+    // A trailing Escape is still part of its read, so it keeps an earlier key from being
+    // the read's only keystroke.
+    if (typed + (held === ESC ? 1 : 0) === 1) {
       for (const item of keys) {
         if (isTyped(item) && item.name !== "paste") {
           item.alone = true

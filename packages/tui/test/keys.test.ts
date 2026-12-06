@@ -81,6 +81,39 @@ test("a held ESC [ does not eat the next read's text", () => {
   assert.equal(typed?.alone, true)
 })
 
+test("an abandoned CSI prefix types a non-BMP character whole", () => {
+  const split = createKeyReader()
+  assert.deepEqual(split.read("\x1b["), [])
+  const splitKeys = split.read("👋")
+  assert.equal(splitKeys.length, 1, "one key, not the character and a trailing surrogate")
+  assert.equal(splitKeys[0]?.name, "char")
+  assert.equal(splitKeys[0]?.text, "👋")
+
+  const whole = createKeyReader().read("\x1b[👋")
+  assert.equal(whole.length, 1)
+  assert.equal(whole[0]?.text, "👋")
+})
+
+test("an unknown CSI with parameters discards a non-BMP character whole", () => {
+  const reader = createKeyReader()
+  assert.deepEqual(reader.read("\x1b[999"), [])
+  assert.deepEqual(reader.read("👋"), [], "no lone trailing surrogate becomes a key")
+})
+
+test("a trailing Esc keeps another key in its read from being alone", () => {
+  const letter = createKeyReader().read("y\x1b")[0]
+  assert.equal(letter?.name, "char")
+  assert.equal(letter?.alone, false, "the Esc was in the same read")
+
+  const enter = createKeyReader().read("\r\x1b")[0]
+  assert.equal(enter?.name, "enter")
+  assert.equal(enter?.alone, false, "Enter followed by a held Esc is not a keystroke of its own")
+
+  const lone = createKeyReader()
+  assert.deepEqual(lone.read("\x1b"), [])
+  assert.equal(lone.flush()[0]?.alone, true, "an Esc on its own still is")
+})
+
 test("a split SGR mouse report is one event wherever it's split", () => {
   const report = "\x1b[<64;3;7M"
   for (let split = 1; split < report.length; split++) {
