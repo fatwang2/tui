@@ -283,7 +283,15 @@ interface RootProps {
    * with one, in draw order. A negative value leaves it out of Tab order; `focus` still reaches it.
    */
   tabIndex?: number
-  /** Takes no keys and is skipped by Tab and `focus`. */
+  /**
+   * Whether its parts take the focus. False leaves them out of Tab order and `focus`, and they
+   * take no keys, while the wheel under them still scrolls them. True unless set.
+   */
+  focusable?: boolean
+  /**
+   * Takes no keys, is skipped by Tab and `focus`, takes no clicks, and the wheel under it does
+   * nothing. `focusable: false` leaves the wheel working.
+   */
   disabled?: boolean
   /** Called when the focus moves into one of its parts. */
   onFocus?: (details: FocusDetails) => void
@@ -442,6 +450,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       const { frame, core } = parent
       const focusId = `${core.id}/${name}`
       const trapped = parent.trapped || options.trap === true
+      const focusable = options.focusable === true && parent.props.focusable !== false
       const current: Part<State, Api, Props> = {
         frame,
         rect,
@@ -450,7 +459,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         props: parent.props,
         theme: parent.theme,
         style: 0,
-        focused: options.focusable === true && frame.focused === focusId,
+        focused: focusable && frame.focused === focusId,
         focusWithin: parent.focusWithin,
         value: item.value,
         label: item.label || item.value,
@@ -482,11 +491,11 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       const root = definition.keys
       const keys = (key: Key) =>
         (own ? own(key, current) : false) || (root ? root(key, current) : false)
-      if (options.focusable) {
-        const disabled =
-          parent.props.disabled === true ||
-          options.disabled === true ||
-          (typeof options.disabled === "function" && options.disabled(current))
+      const disabled =
+        parent.props.disabled === true ||
+        options.disabled === true ||
+        (typeof options.disabled === "function" && options.disabled(current))
+      if (focusable) {
         const acceptsTab =
           options.acceptsTab === true ||
           (typeof options.acceptsTab === "function" && options.acceptsTab(current))
@@ -514,19 +523,20 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         const press = item.value ? options.press : undefined
         const mouse = options.mouse
         const wheel = options.wheel
-        const region = options.focusable ? focusId : owner
+        const region = focusable ? focusId : owner
         if (region || press || mouse || wheel) {
           frame.regions.push({
             rect,
             owner: region,
             trapped,
+            disabled,
             press: press ? (key) => press(current, key) : null,
             mouse: mouse ? (key) => mouse(key, current) : null,
             wheel: wheel ? (key) => wheel(key, current) : null,
           })
         }
       }
-      if (options.focusable) {
+      if (focusable) {
         frame.owner = focusId
       }
       if (options.decorate) {

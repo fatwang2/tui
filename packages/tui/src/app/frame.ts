@@ -50,6 +50,8 @@ interface Region {
   /** The part that takes the focus when it's clicked: this one, or the part it's drawn in. */
   owner: string
   trapped: boolean
+  /** Whether the part is disabled: it takes no clicks, and no wheel report. */
+  disabled: boolean
   /** An item's action, as Enter on it. */
   press: ((key: Key) => void) | null
   /** The part's own mouse handling; true when it took the event. */
