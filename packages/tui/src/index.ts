@@ -80,6 +80,7 @@ export {
 } from "./keymap/keymap.ts"
 export {
   bindTerminal,
+  type MouseOptions,
   type PixelSize,
   type SignalName,
   type Terminal,
@@ -120,6 +121,11 @@ export {
   type RootProps,
 } from "./primitive/primitive.ts"
 export { createListNavigation, type ListNavigationOptions } from "./behaviors/list-navigation.ts"
+export {
+  createSelection,
+  type SelectionMode,
+  type SelectionOptions,
+} from "./behaviors/selection.ts"
 export {
   anchoredOffset,
   type ScrollAnchor,
