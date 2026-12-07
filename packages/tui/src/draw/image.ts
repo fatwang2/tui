@@ -69,8 +69,10 @@ function createImage(pixels: Uint8Array, width: number, height: number) {
     pixels,
     /** @internal Its id for the terminal. */
     id: nextId++ & 0xffffff,
-    /** @internal Whether the terminal has it. */
+    /** @internal Whether the terminal has these pixels. */
     sent: false,
+    /** @internal Whether the terminal holds a picture under its id, these pixels or older ones. */
+    held: false,
     /** @internal The size of its placement in the terminal, in cells. */
     columns: 0,
     rows: 0,
@@ -97,6 +99,7 @@ function transmit(image: Image, columns: number, rows: number) {
       out += `\x1b_G${keys};${data.slice(at, at + CHUNK)}\x1b\\`
     }
     image.sent = true
+    image.held = true
   }
   out += `\x1b_Ga=p,U=1,i=${image.id},p=1,c=${columns},r=${rows},q=2\x1b\\`
   image.columns = columns
@@ -207,10 +210,11 @@ function updateImage(
  * @experimental
  */
 function freeImage(frame: Frame, image: Image) {
-  if (image.sent && frame.graphics) {
+  if (image.held && frame.graphics) {
     frame.graphicsOut.push(`\x1b_Ga=d,d=I,i=${image.id},q=2\x1b\\`)
   }
   image.sent = false
+  image.held = false
   image.columns = 0
   image.rows = 0
 }

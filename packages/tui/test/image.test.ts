@@ -94,6 +94,28 @@ test("an updated image is sent again under its id, and a freed one is deleted", 
   assert.ok(app.graphics().startsWith(`\x1b_Ga=t,f=32,s=3,v=1,i=${image.id}`))
 })
 
+test("an image updated and freed before it's drawn again is still deleted in the terminal", () => {
+  const image = createImage(pixels, 2, 2)
+  const app = createTestApp({
+    graphics: true,
+    columns: 4,
+    rows: 2,
+    view: (frame) => drawImage(frame, frame.rect, image),
+  })
+  app.graphics()
+  // The terminal still holds the pixels sent before the update.
+  updateImage(image, new Uint8Array(2 * 2 * 4), 2, 2)
+  freeImage(app.frame, image)
+  assert.equal(app.graphics(), `\x1b_Ga=d,d=I,i=${image.id},q=2\x1b\\`)
+  freeImage(app.frame, image)
+  assert.equal(app.graphics(), "")
+  // One that was never sent has nothing to delete, updated or not.
+  const unsent = createImage(pixels, 2, 2)
+  updateImage(unsent)
+  freeImage(app.frame, unsent)
+  assert.equal(app.graphics(), "")
+})
+
 test("an updated image is fitted again in half blocks, and freeing one sends nothing there", () => {
   const image = createImage(pixels, 2, 2)
   const app = createTestApp({
