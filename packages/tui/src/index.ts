@@ -82,6 +82,7 @@ export {
   bindTerminal,
   type MouseOptions,
   type PixelSize,
+  type SignalName,
   type Terminal,
   type TerminalInput,
   type TerminalOptions,
