@@ -4,11 +4,13 @@ import {
   asciiGlyphs,
   Button,
   CheckboxGroup,
+  classic,
   createTestApp,
   defaultGlyphs,
   Dialog,
   type Frame,
   type Glyphs,
+  Listbox,
   mergeGlyphs,
   RadioGroup,
   ScrollArea,
@@ -63,18 +65,18 @@ function kit(frame: Frame, glyphs?: Partial<Glyphs>) {
 
 const DEFAULT = [
   "[ Go ]",
-  "[●] Wrap",
+  "━━● Wrap",
   "◉ A",
   "○ B",
   "◼ A",
   "◻ B",
-  "A ▸",
+  "A ▾",
   "━━●── 50",
   "▾ src",
   "    app",
   "▸ docs",
   "a  ┃",
-  "b  │",
+  "b",
   "╭────╮",
   "│    │",
   "╰────╯",
@@ -179,4 +181,58 @@ test("mergeGlyphs keeps the base when it's given nothing", () => {
   assert.equal(mergeGlyphs(defaultGlyphs, undefined), defaultGlyphs)
   assert.equal(mergeGlyphs(defaultGlyphs, { checked: "x" }).checked, "x")
   assert.equal(mergeGlyphs(defaultGlyphs, { checked: "x" }).unchecked, defaultGlyphs.unchecked)
+})
+
+test("the classic look draws as components did before the new defaults", () => {
+  const app = createTestApp({ ...classic, columns: 16, rows: 16, view: (frame) => kit(frame) })
+  assert.deepEqual(app.screen(), [
+    "[ Go ]",
+    "[●] Wrap",
+    "◉ A",
+    "○ B",
+    "◼ A",
+    "◻ B",
+    "A ▸",
+    "━━●── 50",
+    "▾ src",
+    "    app",
+    "▸ docs",
+    "a  ┃",
+    "b  │",
+    "╭────╮",
+    "│    │",
+    "╰────╯",
+  ])
+})
+
+function chosenList(frame: Frame) {
+  Listbox.Root(frame, { id: "list", items: choices, defaultValue: "b" }, (root) =>
+    Listbox.Content(root, { x: 0, y: 0, columns: 8, rows: 2 }),
+  )
+}
+
+test("a chosen listbox row ends with a check, and the highlight is the accent", () => {
+  const app = createTestApp({ columns: 8, rows: 2, view: chosenList })
+  assert.deepEqual(app.screen(), [" A", " B    ✓"])
+  // The keys are on the chosen row: filled with the accent, the text in the terminal's own
+  // background.
+  const cell = app.cell(1, 1)
+  assert.equal(cell.inverse, true)
+  assert.equal(cell.fg, 6)
+  assert.equal(cell.bold, true)
+  // A label gives way to the check, and the classic look has none.
+  const narrow = createTestApp({
+    columns: 8,
+    rows: 2,
+    view: (frame) =>
+      Listbox.Root(
+        frame,
+        { id: "list", items: [{ value: "long", label: "Long label" }], defaultValue: "long" },
+        (root) => Listbox.Content(root, { x: 0, y: 0, columns: 8, rows: 1 }),
+      ),
+  })
+  assert.deepEqual(narrow.screen()[0], " Lon… ✓")
+  const old = createTestApp({ ...classic, columns: 8, rows: 2, view: chosenList })
+  assert.deepEqual(old.screen(), [" A", " B"])
+  assert.equal(old.cell(1, 1).fg, "default")
 })

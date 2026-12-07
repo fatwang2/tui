@@ -22,6 +22,8 @@ interface Glyphs {
   selectClosed: string
   /** Before the chosen item in a `Select`'s list. */
   selected: string
+  /** After a chosen row in a `Listbox`, at its right edge. Nothing when it's "". */
+  check: string
   /** A `Slider`'s track before its knob and after it, and the knob. One cell each. */
   sliderFilled: string
   sliderEmpty: string
@@ -45,6 +47,34 @@ const defaultGlyphs: Glyphs = {
   unchecked: "◻",
   radioOn: "◉",
   radioOff: "○",
+  switchOn: "━━●",
+  switchOff: "○──",
+  expanded: "▾",
+  collapsed: "▸",
+  selectOpen: "▴",
+  selectClosed: "▾",
+  selected: "✓",
+  check: "✓",
+  sliderFilled: "━",
+  sliderEmpty: "─",
+  sliderKnob: "●",
+  scrollThumb: "┃",
+  scrollTrack: " ",
+  buttonStart: "[",
+  buttonEnd: "]",
+  border: "rounded",
+}
+
+/**
+ * The glyphs components drew with before this look: `runApp({ glyphs: classicGlyphs })`, or the whole
+ * look with `classic`.
+ * @experimental
+ */
+const classicGlyphs: Glyphs = {
+  checked: "◼",
+  unchecked: "◻",
+  radioOn: "◉",
+  radioOff: "○",
   switchOn: "[●]",
   switchOff: "[ ]",
   expanded: "▾",
@@ -52,6 +82,7 @@ const defaultGlyphs: Glyphs = {
   selectOpen: "▾",
   selectClosed: "▸",
   selected: "●",
+  check: "",
   sliderFilled: "━",
   sliderEmpty: "─",
   sliderKnob: "●",
@@ -79,6 +110,7 @@ const asciiGlyphs: Glyphs = {
   selectOpen: "v",
   selectClosed: ">",
   selected: "*",
+  check: "*",
   sliderFilled: "=",
   sliderEmpty: "-",
   sliderKnob: "O",
@@ -98,4 +130,4 @@ function mergeGlyphs(glyphs: Glyphs, over: Partial<Glyphs> | undefined): Glyphs 
   return over ? { ...glyphs, ...over } : glyphs
 }
 
-export { asciiGlyphs, defaultGlyphs, type Glyphs, mergeGlyphs }
+export { asciiGlyphs, classicGlyphs, defaultGlyphs, type Glyphs, mergeGlyphs }

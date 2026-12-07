@@ -333,9 +333,19 @@ function createListbox() {
         draw: (item) => {
           const { x, y, columns } = item.rect
           const pad = item.spacing.padding
-          const line = truncate(item.label, Math.max(0, columns - pad * 2))
-          const rest = " ".repeat(Math.max(0, columns - pad - widthOf(line)))
-          text(item.frame, x, y, " ".repeat(pad) + line + rest, item.style, item.rect)
+          const check = item.api.isSelected(item.value) ? item.glyphs.check : ""
+          const mark = check ? widthOf(check) + 1 : 0
+          const line = truncate(item.label, Math.max(0, columns - pad * 2 - mark))
+          const rest = " ".repeat(Math.max(0, columns - pad * 2 - mark - widthOf(line)))
+          const end = check ? ` ${check}` : ""
+          text(
+            item.frame,
+            x,
+            y,
+            " ".repeat(pad) + line + rest + end + " ".repeat(pad),
+            item.style,
+            item.rect,
+          )
         },
       })
       const Content = slot("content", {

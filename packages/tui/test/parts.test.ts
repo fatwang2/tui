@@ -33,7 +33,7 @@ test("a checkbox group's items take clicks where a body puts them", () => {
     mouse: true,
     columns: 20,
     rows: 4,
-    theme: { ...defaultTheme, selected: { fg: 2 } },
+    theme: { ...defaultTheme, selected: { fg: 2 }, highlight: { inverse: true } },
     view: (frame) => {
       CheckboxGroup.Root(
         frame,
