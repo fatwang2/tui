@@ -144,6 +144,7 @@ Every change callback receives `details` after the new value.
 | `colors`   | `ColorDepth`                          | Colors to draw in. Read from the environment by default.                                |
 | `theme`    | `Theme`                               | The styles components draw with. `defaultTheme` when it is not given.                   |
 | `glyphs`   | `Partial<Glyphs>`                     | The characters components draw with, over `defaultGlyphs`.                              |
+| `spacing`  | `Partial<Spacing>`                    | The cells components leave between their parts, over `defaultSpacing`.                  |
 | `rows`     | `number`                              | Draws inline in this many rows below the cursor, instead of on the alternate screen.    |
 | `fps`      | `number`                              | Draws this many frames a second. Without it, the app draws only when something changes. |
 | `heldKeys` | `boolean`                             | Tracks which keys are down for `frame.held`.                                            |
@@ -199,6 +200,10 @@ A `Theme` maps roles to styles: `primary`, `success`, `destructive`, `muted`, `h
 ## Glyphs
 
 `Glyphs` names the characters components draw with: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, a box border name. Pass the ones to change as `glyphs` to `runApp` for the app, or to a component's root for one instance. `asciiGlyphs` is a full set in plain ASCII.
+
+## Spacing
+
+`Spacing` is `gap` (between a mark and its label), `padding` (either side of a button's label, a tab's, and a list row's), `indent` (each level of a tree), and `columnGap` (between a table's columns); `defaultSpacing` is `{ gap: 1, padding: 1, indent: 2, columnGap: 1 }`. Pass the ones to change as `spacing` to `runApp`, or to a component's root for one instance. `Slider` takes `format` and `showValue`, `ScrollArea` takes `scrollbar: false`, and a `Dialog` with `glyphs: { border: "none" }` draws no box.
 
 ## Custom components
 

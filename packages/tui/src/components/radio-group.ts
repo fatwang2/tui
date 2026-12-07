@@ -236,7 +236,7 @@ function createRadioGroup() {
             part.frame,
             x,
             y + row,
-            `${selected ? part.glyphs.radioOn : part.glyphs.radioOff} `,
+            (selected ? part.glyphs.radioOn : part.glyphs.radioOff) + " ".repeat(part.spacing.gap),
             part.props.style ? instanceStyle(markBase, part.props.style) : markBase,
             part.rect,
           )

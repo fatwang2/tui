@@ -125,7 +125,7 @@ test("an instance's glyphs go over the app's, and only the ones it gives", () =>
     view: (frame) => kit(frame, { radioOn: ">", radioOff: " ", buttonStart: "", buttonEnd: "" }),
   })
   const screen = app.screen()
-  assert.equal(screen[0], "Go")
+  assert.equal(screen[0], " Go")
   assert.equal(screen[2], "> A")
   assert.equal(screen[3], "  B")
   assert.equal(screen[4], "✓ A")

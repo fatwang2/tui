@@ -27,6 +27,10 @@ interface SliderProps extends RootProps {
   max?: number
   /** How far a key moves it. 1 unless set. */
   step?: number
+  /** The value as text, beside the track: a unit or a name for it. The number itself unless set. */
+  format?: (value: number) => string
+  /** Whether the value is drawn beside the track. It is unless this is false. */
+  showValue?: boolean
   /** Whether it takes keys and clicks. A disabled slider draws with the `disabled` role and Tab skips it. */
   disabled?: boolean
 }
@@ -181,8 +185,11 @@ function createSlider() {
       type SliderPart = Parameters<typeof live>[0]
       /** Where the label, the track and the value sit in a slider's rect. */
       function layout(part: SliderPart): SliderTrack {
-        const label = part.props.label ? `${part.props.label} ` : ""
-        const valueText = ` ${String(part.state.value.get())}`
+        const gap = " ".repeat(part.spacing.gap)
+        const value = part.state.value.get()
+        const shown = part.props.format ? part.props.format(value) : String(value)
+        const label = part.props.label ? part.props.label + gap : ""
+        const valueText = part.props.showValue === false ? "" : gap + shown
         const columns = Math.max(0, part.rect.columns)
         const labelWidth = Math.min(widthOf(label), columns)
         const valueWidth = Math.min(widthOf(valueText), Math.max(0, columns - labelWidth))

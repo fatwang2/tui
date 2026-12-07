@@ -75,9 +75,9 @@ const NO_COLUMNS: readonly TableColumn[] = []
 const NO_ROWS: readonly TableRow[] = []
 const NO_VALUES: readonly string[] = []
 
-/** The columns' widths in `columns` cells, a cell apart. */
-function widthsOf(given: readonly TableColumn[], columns: number) {
-  const gaps = Math.max(0, given.length - 1)
+/** The columns' widths in `columns` cells, `gap` cells apart. */
+function widthsOf(given: readonly TableColumn[], columns: number, gap: number) {
+  const gaps = Math.max(0, given.length - 1) * gap
   let fixed = 0
   let shared = 0
   for (const column of given) {
@@ -395,13 +395,13 @@ function createTable() {
           const columns = content.api.columns()
           const rows = content.api.rows()
           const { x, y, columns: room, rows: height } = content.rect
-          const widths = widthsOf(columns, room)
+          const widths = widthsOf(columns, room, content.spacing.columnGap)
           const line = (cells: readonly string[]) =>
             columns
               .map((column, index) =>
                 fit(cells[index] ?? "", widths[index] ?? 0, column.align ?? "left"),
               )
-              .join(" ")
+              .join(" ".repeat(content.spacing.columnGap))
           text(
             content.frame,
             x,

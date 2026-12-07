@@ -4,6 +4,7 @@ import type { FocusDetails, Frame } from "../app/frame.ts"
 import { instanceStyle, mergeThemes, type Theme } from "../app/theme.ts"
 import type { Key } from "../terminal/keys.ts"
 import { type Glyphs, mergeGlyphs } from "../app/glyphs.ts"
+import { mergeSpacing, type Spacing } from "../app/spacing.ts"
 
 /**
  * How a change was caused: a key, a paste, the program, or an agent through `tui/agent`.
@@ -199,6 +200,8 @@ interface Part<State, Api, Props> {
   theme: Theme
   /** The glyphs it draws with: the app's, with the root's `glyphs` prop over them. */
   glyphs: Glyphs
+  /** The spacing it draws with: the app's, with the root's `spacing` prop over it. */
+  spacing: Spacing
   /** The style its part gives it now, with the root's `style` over it, as an id for `text`. */
   style: number
   /** Whether it has the focus. */
@@ -276,6 +279,8 @@ interface RootProps {
   theme?: Partial<Theme>
   /** Glyphs to draw this instance with, over the app's: only the ones it changes. */
   glyphs?: Partial<Glyphs>
+  /** Spacing to draw this instance with, over the app's: only what it changes. */
+  spacing?: Partial<Spacing>
   /**
    * A style for this instance's content, over the role styles it's drawn with. A background a
    * role sets itself, such as a highlight's, stays over this style's `bg`.
@@ -422,6 +427,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       props,
       theme: mergeThemes(frame.theme, props.theme),
       glyphs: mergeGlyphs(frame.glyphs, props.glyphs),
+      spacing: mergeSpacing(frame.spacing, props.spacing),
       style: props.style ? frame.styles.style(props.style) : 0,
       focused: false,
       focusWithin: frame.focused.startsWith(`${id}/`),
@@ -456,6 +462,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         props: parent.props,
         theme: parent.theme,
         glyphs: parent.glyphs,
+        spacing: parent.spacing,
         style: 0,
         focused: options.focusable === true && frame.focused === focusId,
         focusWithin: parent.focusWithin,
