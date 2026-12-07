@@ -242,6 +242,70 @@ test("a slider's track takes clicks and drags where a body puts it", () => {
   assert.deepEqual(values, [50, 51], "and the keys still move it")
 })
 
+test("a body's track gets the style the slider would draw its knob in", () => {
+  const marked = {
+    ...defaultTheme,
+    primary: { fg: 4 },
+    highlight: { bg: 3 },
+    disabled: { fg: 5 },
+  }
+  function sliders(disabled: boolean) {
+    return createTestApp({
+      columns: 12,
+      rows: 2,
+      theme: marked,
+      view: (frame) => {
+        for (const [row, id] of ["first", "second"].entries()) {
+          Slider.Root(frame, { id, defaultValue: 50, disabled }, (root) =>
+            Slider.Content(root, { x: 0, y: row, columns: 12, rows: 1 }, (content) => {
+              Slider.Track(content, { x: 0, y: row, columns: 6, rows: 1 }, (track) => {
+                text(track.frame, track.rect.x, track.rect.y, "======", track.style)
+              })
+            }),
+          )
+        }
+      },
+    })
+  }
+  const app = sliders(false)
+  assert.deepEqual(app.screen(), ["======", "======"])
+  // The first slider has the focus: primary under the highlight. The second is primary alone.
+  assert.equal(app.cell(0, 0).fg, 4)
+  assert.equal(app.cell(0, 0).bg, 3)
+  assert.equal(app.cell(0, 1).fg, 4)
+  assert.equal(app.cell(0, 1).bg, "default")
+  const off = sliders(true)
+  assert.equal(off.cell(0, 0).fg, 5)
+  assert.equal(off.cell(0, 0).bg, "default")
+})
+
+test("a slider and a tab list in a rect with no rows draw nothing and take no clicks", () => {
+  const changes: string[] = []
+  const app = createTestApp({
+    mouse: true,
+    columns: 20,
+    rows: 3,
+    view: (frame) => {
+      text(frame, 0, 0, "above the slider")
+      text(frame, 0, 2, "above the tabs")
+      Slider.Root(
+        frame,
+        { id: "slider", defaultValue: 0, onValueChange: (value) => changes.push(String(value)) },
+        (root) => Slider.Content(root, { x: 0, y: 0, columns: 20, rows: 0 }),
+      )
+      Tabs.Root(
+        frame,
+        { id: "tabs", items: choices, onValueChange: (value) => changes.push(value) },
+        (root) => Tabs.List(root, { x: 0, y: 2, columns: 20, rows: 0 }),
+      )
+    },
+  })
+  assert.deepEqual(app.screen(), ["above the slider", "", "above the tabs"])
+  app.click(10, 0)
+  app.click(8, 2)
+  assert.deepEqual(changes, [])
+})
+
 test("a disabled component's items take no clicks", () => {
   const changes: string[] = []
   const note = (value: string | readonly string[]) => changes.push(String(value))

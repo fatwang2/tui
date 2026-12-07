@@ -113,7 +113,7 @@ A number in a range.
 | `showValue`                     | Whether the value is drawn beside the track. It is unless `false`. |
 | `disabled`                      | Skips it in Tab order. It draws muted and takes no keys or clicks. |
 
-Parts: `Root`, `Content`, `Track`. `Track` draws the track alone in the rect a body gives it, and a click or drag on it sets the value. Left and Down lower the value, Right and Up raise it, Home and End go to either end, PageUp and PageDown move ten steps, and a click on the track sets it. `label` is drawn before the track. `root.api.setValue(value)` and `root.api.stepBy(steps)` change it.
+Parts: `Root`, `Content`, `Track`. `Track` draws the track alone in the rect a body gives it, and a click or drag on it sets the value. A body given to `Track` draws it instead, with `track.style` the knob's style: `primary`, under the `highlight` while the slider has the focus, or `disabled`. Left and Down lower the value, Right and Up raise it, Home and End go to either end, PageUp and PageDown move ten steps, and a click on the track sets it. `label` is drawn before the track. `root.api.setValue(value)` and `root.api.stepBy(steps)` change it.
 
 ## Select
 
