@@ -47,6 +47,8 @@ interface FormField {
 
 /** @experimental */
 interface FormProps extends RootProps {
+  /** Whether every field is disabled: Tab skips them, they take no edits, and the form won't submit. */
+  disabled?: boolean
   /** The fields, in Tab and value order. */
   fields?: readonly FormField[]
   /** The values by field name, controlled. */
@@ -172,6 +174,9 @@ function createForm() {
         return true
       }
       function submit(key: Key | null) {
+        if (context.props().disabled === true) {
+          return false
+        }
         const given = values()
         const errors = new Map<string, string>()
         for (const field of fields()) {
@@ -217,8 +222,11 @@ function createForm() {
           }
           return out
         },
-        /** Sets a field's value. False when there's no such field or the change was canceled. */
+        /** Sets a field's value. False when there's no such field, the form is disabled, or the change was canceled. */
         setValue: (name: string, value: string) => {
+          if (context.props().disabled === true) {
+            return false
+          }
           const field = fieldOf(name)
           if (!field || field.disabled || field.readOnly) {
             return false
@@ -233,6 +241,10 @@ function createForm() {
         },
         /** Runs the change a field reported, and clears its error once the value is valid again. */
         change: (name: string, value: string, details: ChangeDetails) => {
+          if (context.props().disabled === true) {
+            details.cancel()
+            return false
+          }
           if (!controlOf(name).set(value, details.reason, details.key)) {
             details.cancel()
             return false
@@ -246,10 +258,14 @@ function createForm() {
         cancel,
         /** Whether any field takes keys, so the form itself stays out of the Tab order. */
         hasEditable: () =>
+          context.props().disabled !== true &&
           fields().some((field) => field.disabled !== true && field.readOnly !== true),
       }
     },
     keys: (key, part) => {
+      if (part.props.disabled === true) {
+        return false
+      }
       if (key.name === "escape" && !key.ctrl && !key.alt && part.props.onCancel) {
         return part.api.cancel(key)
       }
@@ -274,6 +290,9 @@ function createForm() {
         items: listed,
         actions: {
           setValue: (args) => {
+            if (root.props.disabled === true) {
+              return "it is disabled"
+            }
             const name = args[0] ?? ""
             const field = root.api.fields().find((candidate) => candidate.name === name)
             if (!field) {
@@ -285,14 +304,19 @@ function createForm() {
             root.api.setValue(name, args[1] ?? "")
             return ""
           },
-          submit: () => (root.api.submit(null) ? "" : "it has no onSubmit"),
+          submit: () => {
+            if (root.props.disabled === true) {
+              return "it is disabled"
+            }
+            return root.api.submit(null) ? "" : "it has no onSubmit"
+          },
           cancel: () => (root.api.cancel(null) ? "" : "it has no onCancel"),
         },
       }
     },
     slots: (slot, Root) => {
       const Content = slot("content", {
-        focusable: (content) => !content.api.hasEditable(),
+        focusable: (content) => content.props.disabled !== true && !content.api.hasEditable(),
         draw: (content) => {
           const frame = content.frame
           const theme = frame.theme
@@ -310,6 +334,7 @@ function createForm() {
             const top = y
             const error = content.api.error(field.name)
             const agent = privacyOf(content.props.agent, field.agent)
+            const disabled = content.props.disabled === true || field.disabled === true
             if (field.label !== undefined) {
               const at = text(
                 frame,
@@ -349,7 +374,7 @@ function createForm() {
               error: error ?? undefined,
               required: field.required,
               maxLength: field.maxLength,
-              disabled: field.disabled,
+              disabled,
               readOnly: field.readOnly,
               onValueChange: (value: string, details: ChangeDetails) =>
                 content.api.change(field.name, value, details),

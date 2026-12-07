@@ -556,6 +556,45 @@ test("a disabled field is drawn muted and takes no edits", () => {
   assert.equal(app.cell(0, 1).dim, true)
 })
 
+test("a disabled form takes no focus, edits, or submits", () => {
+  const changes: Record<string, string>[] = []
+  const submitted: Record<string, string>[] = []
+  const app = createTestApp({
+    columns: 30,
+    rows: 6,
+    view: (frame: Frame) =>
+      Form.Root(
+        frame,
+        {
+          id: "locked",
+          disabled: true,
+          fields: [{ name: "name", label: "Name", defaultValue: "Ada" }],
+          onValuesChange: (values) => changes.push(values),
+          onSubmit: (values) => submitted.push(values),
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 30, rows: 6 }),
+      ),
+  })
+  assert.equal(app.focused(), "")
+  app.type("x")
+  app.press("tab")
+  app.press("enter")
+  assert.deepEqual(changes, [])
+  assert.deepEqual(submitted, [])
+  assert.equal(app.screen()[1], "Ada")
+  const agent = createAgent(app)
+  const typed = agent.act({
+    steps: [{ ref: "locked", action: "setValue", args: ["name", "Bob"] }],
+  })
+  assert.equal(typed.ok, false)
+  assert.match(typed.error, /disabled/)
+  const entered = agent.act({ steps: [{ ref: "locked", action: "submit", args: [] }] })
+  assert.equal(entered.ok, false)
+  assert.match(entered.error, /disabled/)
+  assert.deepEqual(changes, [])
+  assert.equal(app.screen()[1], "Ada")
+})
+
 test("an agent reads a form's values and can submit it", () => {
   const submitted: Record<string, string>[] = []
   const app = createTestApp({

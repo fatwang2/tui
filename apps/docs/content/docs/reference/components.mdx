@@ -209,13 +209,14 @@ Parts: `Root`, `Field`, `Message`. A paste keeps its lines, and `root.api.rows(c
 
 A set of labeled fields that submits once, validates on submit, and shows each error under its field.
 
-| Prop                              | Description                                                      |
-| --------------------------------- | ---------------------------------------------------------------- |
-| `fields`                          | `FormField[]`, in Tab and value order.                           |
-| `values`, `defaultValues`         | The values by field name.                                        |
-| `onValuesChange(values, details)` | Reasons: `input-change` or `imperative`.                         |
-| `onSubmit(values, key)`           | Called with every value, in field order, when the form is valid. |
-| `onCancel(key)`                   | Escape, while it is given.                                       |
+| Prop                              | Description                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `fields`                          | `FormField[]`, in Tab and value order.                                                            |
+| `disabled`                        | Whether every field is disabled: Tab skips them, they take no edits, and the form doesn't submit. |
+| `values`, `defaultValues`         | The values by field name.                                                                         |
+| `onValuesChange(values, details)` | Reasons: `input-change` or `imperative`.                                                          |
+| `onSubmit(values, key)`           | Called with every value, in field order, when the form is valid.                                  |
+| `onCancel(key)`                   | Escape, while it is given.                                                                        |
 
 Parts: `Root`, `Content`. `Content` draws each field's label, field, description, and error. Enter submits from a text field, Ctrl+Enter from a textarea, and Escape calls `onCancel`. An invalid submit marks every field that failed, draws its error under it, and focuses the first invalid field. A field's error clears on the next change that makes it valid. `root.api.values()`, `root.api.value(name)`, `root.api.error(name)`, `root.api.errors()`, `root.api.setValue(name, value)`, `root.api.submit()`, and `root.api.cancel(key)` read and change it. Disabled and read-only fields keep their values but are skipped by Tab. A field's focus id is `<form id>:<field name>/field`.
 
