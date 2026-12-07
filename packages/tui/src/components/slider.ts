@@ -13,9 +13,6 @@ import { widthOf } from "../text/text.ts"
 import { skippable } from "./control.ts"
 
 const NONE: StyleInput = {}
-const FILLED = "━"
-const EMPTY = "─"
-const KNOB = "●"
 
 /** @experimental */
 interface SliderProps extends RootProps {
@@ -220,14 +217,21 @@ function createSlider() {
           )
           let at = start
           if (knob > 0) {
-            at = text(part.frame, at, y, FILLED.repeat(knob), filledStyle, part.rect)
+            at = text(
+              part.frame,
+              at,
+              y,
+              part.glyphs.sliderFilled.repeat(knob),
+              filledStyle,
+              part.rect,
+            )
           }
-          at = text(part.frame, at, y, KNOB, knobStyle, part.rect)
+          at = text(part.frame, at, y, part.glyphs.sliderKnob, knobStyle, part.rect)
           text(
             part.frame,
             at,
             y,
-            EMPTY.repeat(Math.max(0, width - knob - 1)),
+            part.glyphs.sliderEmpty.repeat(Math.max(0, width - knob - 1)),
             styleOf(theme.muted),
             part.rect,
           )

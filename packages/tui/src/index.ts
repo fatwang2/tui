@@ -106,6 +106,7 @@ export {
 } from "./app/frame.ts"
 export { type AppAgent, type AppOptions, createTestApp, runApp, type TestCell } from "./app/app.ts"
 export { defaultTheme, mergeStyles, mergeThemes, type Theme } from "./app/theme.ts"
+export { asciiGlyphs, defaultGlyphs, type Glyphs, mergeGlyphs } from "./app/glyphs.ts"
 export {
   type ChangeDetails,
   type ChangeSource,

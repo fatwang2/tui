@@ -409,12 +409,17 @@ function createTree() {
             return
           }
           const marker = item.rect.x + onRow.depth * 2
+          const across = Math.max(
+            1,
+            widthOf(onRow.expanded ? item.glyphs.expanded : item.glyphs.collapsed),
+          )
           const mouse = key?.mouse
           if (
             onRow.hasChildren &&
             mouse?.action === "press" &&
             mouse.button === "left" &&
-            mouse.x === marker
+            mouse.x >= marker &&
+            mouse.x < marker + across
           ) {
             item.api.toggle(item.value, key)
             return
@@ -426,7 +431,10 @@ function createTree() {
           if (!onRow) {
             return
           }
-          const marker = onRow.hasChildren ? (onRow.expanded ? "▾ " : "▸ ") : "  "
+          const { expanded, collapsed } = item.glyphs
+          const marker = onRow.hasChildren
+            ? `${onRow.expanded ? expanded : collapsed} `
+            : " ".repeat(Math.max(widthOf(expanded), widthOf(collapsed)) + 1)
           const prefix = "  ".repeat(onRow.depth) + marker
           const { x, y, columns } = item.rect
           const room = Math.max(0, columns - widthOf(prefix))

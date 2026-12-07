@@ -68,6 +68,7 @@ function createDialog() {
           paint(content.frame, content.rect, content.style)
           return drawBox(content.frame.cells, content.rect, {
             title: content.props.title ?? "",
+            border: content.glyphs.border,
             style: content.frame.styles.style(
               content.props.style ? instanceStyle(theme.border, content.props.style) : theme.border,
             ),

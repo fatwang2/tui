@@ -236,7 +236,7 @@ function createRadioGroup() {
             part.frame,
             x,
             y + row,
-            selected ? "◉ " : "○ ",
+            `${selected ? part.glyphs.radioOn : part.glyphs.radioOff} `,
             part.props.style ? instanceStyle(markBase, part.props.style) : markBase,
             part.rect,
           )

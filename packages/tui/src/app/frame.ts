@@ -3,6 +3,7 @@ import type { StyleInput, Styles } from "../cells/style.ts"
 import type { AgentEntry } from "../primitive/primitive.ts"
 import type { Key } from "../terminal/keys.ts"
 import type { PixelSize } from "../terminal/terminal.ts"
+import { defaultGlyphs, type Glyphs } from "./glyphs.ts"
 import { defaultTheme, type Theme } from "./theme.ts"
 
 /**
@@ -67,6 +68,8 @@ interface Frame {
   styles: Styles
   /** What components draw with: the app's `theme`. */
   theme: Theme
+  /** The glyphs components draw with: the app's, or `defaultGlyphs`. */
+  glyphs: Glyphs
   /** The whole screen. */
   rect: Rect
   /**
@@ -171,11 +174,13 @@ function createFrame(
   styles: Styles,
   redraw: () => void,
   theme: Theme = defaultTheme,
+  glyphs: Glyphs = defaultGlyphs,
 ): Frame {
   return {
     cells,
     styles,
     theme,
+    glyphs,
     rect: { x: 0, y: 0, columns: cells.columns, rows: cells.rows },
     cellSize: null,
     pixelSize: null,

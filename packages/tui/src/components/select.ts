@@ -13,7 +13,7 @@ import {
   type RootProps,
 } from "../primitive/primitive.ts"
 import type { Key } from "../terminal/keys.ts"
-import { truncate } from "../text/text.ts"
+import { truncate, widthOf } from "../text/text.ts"
 import { skippable } from "./control.ts"
 import type { ListboxItem } from "./listbox.ts"
 
@@ -275,8 +275,9 @@ function createSelect() {
         const shown = chosen ? labelOf(items, chosen) : (part.props.placeholder ?? "")
         const label = part.props.label ? `${part.props.label}: ` : ""
         const columns = Math.max(0, part.rect.columns)
-        const room = Math.max(0, columns - 2)
-        const line = `${truncate(label + shown, room)} ${open ? "▾" : "▸"}`
+        const arrow = open ? part.glyphs.selectOpen : part.glyphs.selectClosed
+        const room = Math.max(0, columns - 1 - widthOf(arrow))
+        const line = `${truncate(label + shown, room)} ${arrow}`
         const base = disabled
           ? theme.disabled
           : part.focused
@@ -310,7 +311,8 @@ function createSelect() {
           const itemStyle = part.props.style
             ? instanceStyle(highlighted, part.props.style)
             : highlighted
-          const rowLine = truncate(`${selected ? "● " : "  "}${item.label || item.value}`, columns)
+          const mark = selected ? part.glyphs.selected : " ".repeat(widthOf(part.glyphs.selected))
+          const rowLine = truncate(`${mark} ${item.label || item.value}`, columns)
           text(part.frame, part.rect.x, part.rect.y + 1 + row, rowLine, itemStyle, part.rect)
         }
       }

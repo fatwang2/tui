@@ -195,7 +195,7 @@ function createCheckboxGroup() {
               content.frame,
               x,
               y + row,
-              on ? "◼ " : "◻ ",
+              `${on ? content.glyphs.checked : content.glyphs.unchecked} `,
               instanceStyle(disabled ? theme.disabled : on ? theme.primary : theme.muted, instance),
               content.rect,
             )

@@ -331,6 +331,43 @@ runApp({
 })
 ```
 
+## Glyphs
+
+The characters components draw with are in a table too, by name: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, which names a box border. `runApp` takes `glyphs` for the whole app and every component takes `glyphs` for one instance, and each needs only the names it changes. A glyph can be more than one cell wide: the label beside it moves over, and a click anywhere on a tree's marker still folds its branch. The slider's and the scroll bar's are one cell each.
+
+`asciiGlyphs` is a full set from the characters every terminal and font has, for a console or a font where the default ones don't draw.
+
+```ts
+import { asciiGlyphs, CheckboxGroup, runApp, split } from "tui"
+
+const toppings = [
+  { value: "basil", label: "Basil" },
+  { value: "olives", label: "Olives" },
+]
+
+runApp({
+  glyphs: process.env.TERM === "linux" ? asciiGlyphs : { checked: "✓", unchecked: "·" },
+  view: (frame) => {
+    const [left, right] = split(frame.rect, "columns", [20, -1])
+    CheckboxGroup.Root(frame, { id: "app", items: toppings, defaultValue: ["basil"] }, (root) =>
+      CheckboxGroup.Content(root, left),
+    )
+    CheckboxGroup.Root(
+      frame,
+      {
+        id: "own",
+        items: toppings,
+        defaultValue: ["basil"],
+        glyphs: { checked: "[x]", unchecked: "[ ]" },
+      },
+      (root) => CheckboxGroup.Content(root, right),
+    )
+  },
+})
+```
+
+A custom primitive reads the resolved table from `part.glyphs`.
+
 ## Per-instance styles
 
 Every component takes `theme`, a partial theme for that instance, and `style`, a style for its content. A role given in `theme` keeps the settings from the app's theme that it does not set, so `{ selected: { fg: 4 } }` colors one list's chosen item without changing its bold. `style` is drawn over the role styles, so its color and attributes win. A background a role sets itself is the exception: a `highlight` or `selection` fill stays over the style's `bg`, so a list on a raised surface still shows the row the keys are on.

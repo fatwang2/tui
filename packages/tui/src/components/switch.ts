@@ -104,7 +104,7 @@ function createSwitch() {
               ? mergeStyles(role, theme.highlight)
               : role
         const style = part.props.style ? instanceStyle(base, part.props.style) : base
-        const mark = on ? "[●]" : "[ ]"
+        const mark = on ? part.glyphs.switchOn : part.glyphs.switchOff
         const label = part.props.label ? ` ${part.props.label}` : ""
         text(
           part.frame,

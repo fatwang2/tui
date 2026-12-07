@@ -43,6 +43,7 @@ runApp({
 | `input`         | `TerminalInput`                                 | Where keys come from. `process.stdin` by default.                                       |
 | `colors`        | `ColorDepth`                                    | Colors to draw in. Read from the environment by default.                                |
 | `theme`         | `Theme`                                         | The styles components draw with. `defaultTheme` when it is not given.                   |
+| `glyphs`        | `Partial<Glyphs>`                               | The characters components draw with, over `defaultGlyphs`.                              |
 | `rows`          | `number`                                        | Draws inline in this many rows below the cursor, instead of on the alternate screen.    |
 | `fps`           | `number`                                        | Draws this many frames a second. Without it, the app draws only when something changes. |
 | `heldKeys`      | `boolean`                                       | Tracks which keys are down for `frame.held`.                                            |
@@ -119,6 +120,7 @@ Each `input` is one read from the terminal: a key that types or acts draws befor
 | `cells`     | `Cells`                     | The screen as typed arrays.                                              |
 | `styles`    | `Styles`                    | The app's style table.                                                   |
 | `theme`     | `Theme`                     | The app's theme.                                                         |
+| `glyphs`    | `Glyphs`                    | The app's glyphs.                                                        |
 | `rect`      | `Rect`                      | The whole screen.                                                        |
 | `cellSize`  | `{ width, height } \| null` | One cell's size in device pixels, as the terminal reports it.            |
 | `pixelSize` | `{ width, height } \| null` | The screen's size in device pixels, or `null` when unknown.              |
@@ -136,6 +138,10 @@ Each `input` is one read from the terminal: a key that types or acts draws befor
 ## Theme
 
 A `Theme` maps roles to styles: `primary`, `success`, `destructive`, `muted`, `highlight`, `selected`, `code`, `link`, `heading`, `border`, `match`, and the state roles `disabled`, `hover`, `active`, `warning`, `info`, `selection`, and `focusBorder`. `defaultTheme` uses the terminal's palette. A component's `theme` prop overrides roles for that instance. `mergeStyles(under, over)` puts one style over another, each of `over`'s settings replacing `under`'s; `mergeThemes(theme, over)` does the same role by role.
+
+## Glyphs
+
+`Glyphs` names the characters components draw with: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, one of `rounded`, `single`, `double`, `heavy`, or `ascii`. `defaultGlyphs` is the set they use when given none, and `asciiGlyphs` is a set in plain ASCII. A component's `glyphs` prop replaces the ones it names for that instance. `mergeGlyphs(glyphs, over)` puts one set over another.
 
 ## Rect helpers
 

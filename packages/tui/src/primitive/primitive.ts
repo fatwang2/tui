@@ -3,6 +3,7 @@ import type { StyleInput } from "../cells/style.ts"
 import type { FocusDetails, Frame } from "../app/frame.ts"
 import { instanceStyle, mergeThemes, type Theme } from "../app/theme.ts"
 import type { Key } from "../terminal/keys.ts"
+import { type Glyphs, mergeGlyphs } from "../app/glyphs.ts"
 
 /**
  * How a change was caused: a key, a paste, the program, or an agent through `tui/agent`.
@@ -196,6 +197,8 @@ interface Part<State, Api, Props> {
   props: Props
   /** The theme it draws with: the app's, with the root's `theme` prop over it. */
   theme: Theme
+  /** The glyphs it draws with: the app's, with the root's `glyphs` prop over them. */
+  glyphs: Glyphs
   /** The style its part gives it now, with the root's `style` over it, as an id for `text`. */
   style: number
   /** Whether it has the focus. */
@@ -271,6 +274,8 @@ interface RootProps {
   agent?: "secret" | "hidden"
   /** Roles to draw this instance with: each one keeps its settings from the app's theme that it doesn't set. */
   theme?: Partial<Theme>
+  /** Glyphs to draw this instance with, over the app's: only the ones it changes. */
+  glyphs?: Partial<Glyphs>
   /**
    * A style for this instance's content, over the role styles it's drawn with. A background a
    * role sets itself, such as a highlight's, stays over this style's `bg`.
@@ -416,6 +421,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       api: instance.api,
       props,
       theme: mergeThemes(frame.theme, props.theme),
+      glyphs: mergeGlyphs(frame.glyphs, props.glyphs),
       style: props.style ? frame.styles.style(props.style) : 0,
       focused: false,
       focusWithin: frame.focused.startsWith(`${id}/`),
@@ -449,6 +455,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         api: parent.api,
         props: parent.props,
         theme: parent.theme,
+        glyphs: parent.glyphs,
         style: 0,
         focused: options.focusable === true && frame.focused === focusId,
         focusWithin: parent.focusWithin,

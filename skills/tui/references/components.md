@@ -143,6 +143,7 @@ Every change callback receives `details` after the new value.
 | `input`    | `TerminalInput`                       | Where keys come from. `process.stdin` by default.                                       |
 | `colors`   | `ColorDepth`                          | Colors to draw in. Read from the environment by default.                                |
 | `theme`    | `Theme`                               | The styles components draw with. `defaultTheme` when it is not given.                   |
+| `glyphs`   | `Partial<Glyphs>`                     | The characters components draw with, over `defaultGlyphs`.                              |
 | `rows`     | `number`                              | Draws inline in this many rows below the cursor, instead of on the alternate screen.    |
 | `fps`      | `number`                              | Draws this many frames a second. Without it, the app draws only when something changes. |
 | `heldKeys` | `boolean`                             | Tracks which keys are down for `frame.held`.                                            |
@@ -194,6 +195,10 @@ Each key is drawn before the next one is sent, as a terminal would show it.
 ## Theme
 
 A `Theme` maps roles to styles: `primary`, `success`, `destructive`, `muted`, `highlight`, `selected`, `code`, `link`, `heading`, `border`, and `match`. `defaultTheme` uses the terminal's palette and follows its light or dark theme. `mergeStyles(under, over)` puts one style over another, each of `over`'s settings replacing `under`'s.
+
+## Glyphs
+
+`Glyphs` names the characters components draw with: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, a box border name. Pass the ones to change as `glyphs` to `runApp` for the app, or to a component's root for one instance. `asciiGlyphs` is a full set in plain ASCII.
 
 ## Custom components
 

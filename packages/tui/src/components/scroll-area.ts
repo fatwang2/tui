@@ -244,7 +244,14 @@ function createScrollArea() {
           const bar = instance ? viewport.frame.styles.style(instance) : 0
           for (let row = 0; row < rect.rows; row++) {
             const inThumb = row >= top && row < top + thumb
-            text(viewport.frame, x, rect.y + row, inThumb ? "┃" : "│", inThumb ? bar : track, rect)
+            text(
+              viewport.frame,
+              x,
+              rect.y + row,
+              inThumb ? viewport.glyphs.scrollThumb : viewport.glyphs.scrollTrack,
+              inThumb ? bar : track,
+              rect,
+            )
           }
           return { x: rect.x, y: rect.y, columns: rect.columns - 1, rows: rect.rows }
         },
