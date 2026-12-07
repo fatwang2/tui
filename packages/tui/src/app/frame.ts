@@ -2,15 +2,46 @@ import { type Cells, fill, type Rect, write } from "../cells/cells.ts"
 import type { StyleInput, Styles } from "../cells/style.ts"
 import type { AgentEntry } from "../primitive/primitive.ts"
 import type { Key } from "../terminal/keys.ts"
+import type { PixelSize } from "../terminal/terminal.ts"
 import { defaultTheme, type Theme } from "./theme.ts"
+
+/**
+ * Where the focus went and why, for `onFocus` and `onBlur`.
+ * @experimental
+ */
+interface FocusDetails {
+  /** The component's id. */
+  id: string
+  /** The part that gained or lost the focus: `${id}/${part}`. */
+  part: string
+  /**
+   * Why it changed: `"auto"`, `"tab"`, `"shift-tab"`, `"click"`, `"programmatic"`, `"restore"`, or
+   * `"removed"`.
+   */
+  reason: string
+}
 
 /** A part that takes keys while it has the focus, registered as a frame is drawn. */
 interface Focusable {
   id: string
+  /** The component it belongs to. */
+  root: string
   /** Handles a key; true when it did. */
   keys: (key: Key) => boolean
   /** Inside a dialog: while one is open, only its parts take keys. */
   trapped: boolean
+  /** The id of the dialog it is inside, or "" outside them. */
+  trap: string
+  /** Where it goes in Tab order, or undefined to follow draw order. Negative leaves it out. */
+  tabIndex: number | undefined
+  /** Its component's `disabled`: skipped by Tab and `focus`. */
+  disabled: boolean
+  /** Takes Tab itself while focused, before the focus moves. */
+  acceptsTab: boolean
+  /** Its component's `autoFocus`: the part focused when nothing else is. */
+  autoFocus: boolean
+  onFocus: ((details: FocusDetails) => void) | undefined
+  onBlur: ((details: FocusDetails) => void) | undefined
 }
 
 /** @internal Where a part was drawn, for the mouse: the last one drawn at a cell is on top. */
@@ -23,6 +54,8 @@ interface Region {
   press: ((key: Key) => void) | null
   /** The part's own mouse handling; true when it took the event. */
   mouse: ((key: Key) => boolean) | null
+  /** The part's wheel handling; true when it took the event. */
+  wheel: ((key: Key) => boolean) | null
 }
 
 /**
@@ -36,6 +69,16 @@ interface Frame {
   theme: Theme
   /** The whole screen. */
   rect: Rect
+  /**
+   * One cell's size in device pixels, as the terminal reports it, or null when it hasn't: an image
+   * drawn at `rect.columns * cellSize.width` by `rect.rows * cellSize.height` pixels is sharp.
+   */
+  cellSize: PixelSize | null
+  /**
+   * The screen's size in device pixels, from the terminal's report or from `cellSize` and the
+   * cells it has; null when neither says.
+   */
+  pixelSize: PixelSize | null
   /** Where the cursor shows, or null to hide it. A text input sets it while focused. */
   cursor: { x: number; y: number } | null
   /** Milliseconds from the app's start to this frame: what an animation is drawn at. */
@@ -73,6 +116,8 @@ interface Frame {
   graphicsOut: string[]
   /** @internal Whether parts keep their regions, for the mouse. */
   mouse: boolean
+  /** @internal Rows a wheel report scrolls a view, from the app's `wheelRows`. */
+  wheelRows: number
   /** @internal The parts drawn this frame, for the mouse. */
   regions: Region[]
   /** @internal The focusable part being drawn, which an item inside it gives the focus to. */
@@ -89,12 +134,30 @@ interface Frame {
   seen: Set<string>
   /** @internal */
   trapDepth: number
+  /** @internal The ids of the open traps, outermost first. */
+  trapIds: string[]
   /** @internal The components drawn this frame that agents can see. */
   agents: AgentEntry[]
+  /** @internal Where parts marked secret or hidden were drawn, for agent screens. */
+  privateParts: { rect: Rect; privacy: "secret" | "hidden" }[]
   /** @internal The keys of each open dialog, outermost first. */
   traps: ((key: Key) => boolean)[]
   /** @internal */
   redraw: () => void
+  /**
+   * Moves the focus to a part by its id, or to a component's id for its first part that takes
+   * keys. False when it isn't drawn, takes no keys, or a dialog keeps it out.
+   */
+  focus: (id: string) => boolean
+  /** @internal Moves the focus to a component's own part by the component's id. */
+  focusComponent: (id: string) => boolean
+  /** @internal Starts recording focus callbacks for one agent step. */
+  beginFocusTransaction: () => void
+  /**
+   * @internal Ends the step: settles the view, delivers the queued focus callbacks that `allowed`
+   * permits, or restores the focus snapshot behind the gate. False when it rolled back.
+   */
+  endFocusTransaction: (allowed: (root: string) => boolean, settle: () => void) => boolean
 }
 
 let serials = 0
@@ -110,6 +173,8 @@ function createFrame(
     styles,
     theme,
     rect: { x: 0, y: 0, columns: cells.columns, rows: cells.rows },
+    cellSize: null,
+    pixelSize: null,
     cursor: null,
     time: 0,
     delta: 0,
@@ -122,6 +187,7 @@ function createFrame(
     graphics: false,
     graphicsOut: [],
     mouse: false,
+    wheelRows: 3,
     regions: [],
     owner: "",
     focusables: [],
@@ -130,9 +196,15 @@ function createFrame(
     generation: 0,
     seen: new Set(),
     trapDepth: 0,
+    trapIds: [],
     traps: [],
     agents: [],
+    privateParts: [],
     redraw,
+    focus: () => false,
+    focusComponent: () => false,
+    beginFocusTransaction: () => {},
+    endFocusTransaction: () => false,
   }
 }
 
@@ -188,6 +260,9 @@ interface SplitSizeOptions {
  * @experimental
  */
 type SplitSize = number | SplitSizeOptions
+
+/** The sizes `split` takes: numbers, objects, or either. */
+type SplitSizes = readonly number[] | readonly SplitSize[]
 
 /** Where a rect goes inside another. @experimental */
 type Align = "start" | "center" | "end"
@@ -267,7 +342,7 @@ function growParts(parts: SplitPart[], amount: number) {
   }
 }
 
-function numericSizes(sizes: readonly SplitSize[]) {
+function numericSizes(sizes: SplitSizes) {
   for (const size of sizes) {
     if (typeof size !== "number") {
       return false
@@ -276,20 +351,25 @@ function numericSizes(sizes: readonly SplitSize[]) {
   return true
 }
 
+/** Whether every size from `start` on is a fixed count of cells. */
+function fixedAfter(sizes: SplitSizes, start: number) {
+  for (let index = start; index < sizes.length; index++) {
+    const later = sizes[index]
+    if (typeof later !== "number" || later < 0) {
+      return false
+    }
+  }
+  return true
+}
+
 /** The numeric split as it was: a share of what's left, and the last share takes the rounding. */
-function splitNumbers(
-  rect: Rect,
-  direction: "rows" | "columns",
-  sizes: readonly SplitSize[],
-  gap: number,
-) {
+function splitNumbers(rect: Rect, direction: "rows" | "columns", sizes: SplitSizes, gap: number) {
   const total = direction === "rows" ? rect.rows : rect.columns
   let fixed = gap * Math.max(0, sizes.length - 1)
   let shares = 0
-  for (const size of sizes) {
-    if (typeof size !== "number") {
-      continue
-    }
+  for (let index = 0; index < sizes.length; index++) {
+    const value = sizes[index]
+    const size = typeof value === "number" ? value : 0
     if (size >= 0) {
       fixed += size
     } else {
@@ -300,12 +380,13 @@ function splitNumbers(
   const out: Rect[] = []
   let at = 0
   let given = 0
-  sizes.forEach((value, index) => {
+  for (let index = 0; index < sizes.length; index++) {
+    const value = sizes[index]
     const size = typeof value === "number" ? value : 0
     let length = size >= 0 ? size : Math.floor((left * -size) / Math.max(1, shares))
     if (size < 0) {
       given += length
-      if (sizes.slice(index + 1).every((later) => typeof later === "number" && later >= 0)) {
+      if (fixedAfter(sizes, index + 1)) {
         length += left - given
       }
     }
@@ -316,7 +397,7 @@ function splitNumbers(
         : { x: rect.x + at, y: rect.y, columns: length, rows: rect.rows },
     )
     at += length + gap
-  })
+  }
   return out
 }
 
@@ -328,13 +409,16 @@ function splitNumbers(
  * alone keep the original split, where the last share takes the rounding.
  * @experimental
  */
-function split(rect: Rect, direction: "rows" | "columns", sizes: readonly SplitSize[], gap = 0) {
+function split(rect: Rect, direction: "rows" | "columns", sizes: SplitSizes, gap = 0) {
   if (numericSizes(sizes)) {
     return splitNumbers(rect, direction, sizes, gap)
   }
   const total = direction === "rows" ? rect.rows : rect.columns
   const available = Math.max(0, total - gap * Math.max(0, sizes.length - 1))
-  const parts = sizes.map(resolveSize)
+  const parts: SplitPart[] = []
+  for (const size of sizes) {
+    parts.push(resolveSize(size))
+  }
   let percentTotal = 0
   for (const part of parts) {
     if (part.percent > 0) {
@@ -461,6 +545,7 @@ export {
   center,
   createFrame,
   type Focusable,
+  type FocusDetails,
   type Frame,
   inset,
   paint,
