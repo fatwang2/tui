@@ -4,6 +4,32 @@ description: What changed in each release of tui.
 type: reference
 ---
 
+## 0.4.0
+
+### New Features
+
+- **Components**: `Listbox` and `Table` take `selectionMode: "multiple"` to choose several values. `selectedValues` controls the selection, `defaultSelectedValues` starts it, and `onSelectedValuesChange` reports changes in item order. Shift with the navigation keys extends a range, Shift+click extends it, and Space, Ctrl+Space, or Ctrl+click toggles one value. `createSelection` gives a component of your own the same behavior, and an agent gets a `toggle` action and `selectedValues`.
+- **Theme**: every component takes `theme`, a partial theme for that instance, and `style`, a style for its content. `Theme` adds `disabled`, `hover`, `active`, `warning`, `info`, `selection`, and `focusBorder`, and `mergeThemes` merges a partial theme over another, keeping the settings it leaves out.
+- **Mouse**: `mouse` takes `true` for pointer moves and drags, `{ motion: false }` for clicks and the wheel only, and `false` to leave the terminal's native selection on and send the wheel as arrow keys to the focused part. With `{ motion: false }`, the terminal still captures the mouse, so selecting text needs its override key. `frame.mouse` switches capture while an app runs, and `bindTerminal` returns `setMouse` for the same modes; exit, suspend, and resume restore the mode in force.
+- **Images**: `updateImage(image, pixels?, width?, height?)` replaces an image's pixels under the same terminal id, and `freeImage(frame, image)` frees an image that won't be drawn again.
+- **Focus**: `focusable: false` keeps a scrollable part out of Tab order, `autoFocus`, and `app.focus`, and takes no keys; the wheel over it still scrolls it.
+
+### Improvements
+
+- **Components**: every disabled component draws with the `disabled` theme role, placeholders use `muted` unless the field is disabled, and Dialog and the scroll bar take the instance style. The default look is otherwise unchanged.
+- **Images**: encode an image's pixels directly into one byte buffer instead of a base64 string, and send the image data, its placement, and the frame's cells in one synchronized update, so a full-window image takes less work to send.
+
+### Fixes
+
+- **Theming**: a role's own background stays over an instance style's `bg`, so a highlighted or selected row stays visible on a raised surface.
+- **Text**: `wrap` breaks lines only at spaces, tabs, and line breaks. A no-break space, a narrow no-break space, and a word joiner keep the words on both sides together.
+- **Input**: `matchesShortcut(key, "space")` matches a Space press, which arrives as a `char` key with text `" "`, with or without modifiers.
+- **Agents**: a change record keeps a secret part's flag from the time of the change, so a value stays `[redacted]` even when its part hides or is removed in the same step.
+
+### Contributors
+
+- @Mahdiarjmandi007
+
 ## 0.3.0
 
 ### New Features
