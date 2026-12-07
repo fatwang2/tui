@@ -210,7 +210,8 @@ function createSlider() {
         const value = clamp(part.state.value.get(), min, max)
         const { label, valueText, start, width } = layout(part)
         const { x, y } = part.rect
-        text(part.frame, x, y, label, styleOf(theme.muted), part.rect)
+        const restStyle = styleOf(disabled ? theme.disabled : theme.muted)
+        text(part.frame, x, y, label, restStyle, part.rect)
         if (width > 0) {
           const fraction = max > min ? (value - min) / (max - min) : 0
           const knob = Math.min(width - 1, Math.max(0, Math.round(fraction * (width - 1))))
@@ -239,7 +240,7 @@ function createSlider() {
             at,
             y,
             part.glyphs.sliderEmpty.repeat(Math.max(0, width - knob - 1)),
-            styleOf(theme.muted),
+            restStyle,
             part.rect,
           )
         }
