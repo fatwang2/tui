@@ -104,7 +104,7 @@ function createTabs() {
         style: (item) => {
           const theme = item.theme
           const open = item.api.value() === item.value
-          const chosen = open ? theme.selected : theme.muted
+          const chosen = open ? theme.active : theme.muted
           if (item.props.disabled === true) {
             return mergeStyles(chosen, theme.disabled)
           }

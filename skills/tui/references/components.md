@@ -199,7 +199,7 @@ A `Theme` maps roles to styles: `primary`, `success`, `destructive`, `muted`, `h
 
 ## Glyphs
 
-`Glyphs` names the characters components draw with: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, a box border name. Pass the ones to change as `glyphs` to `runApp` for the app, or to a component's root for one instance. `asciiGlyphs` is a full set in plain ASCII.
+`Glyphs` names the characters components draw with: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `check`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, a box border name. Pass the ones to change as `glyphs` to `runApp` for the app, or to a component's root for one instance. `asciiGlyphs` is a full set in plain ASCII.
 
 ## Spacing
 

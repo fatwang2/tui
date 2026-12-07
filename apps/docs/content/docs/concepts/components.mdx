@@ -318,7 +318,7 @@ runApp({ view })
 
 ## Theme
 
-Components, prompts, and Markdown take their styles from a `Theme`. Its roles are `primary`, `success`, `destructive`, `muted`, `highlight`, `selected`, `code`, `link`, `heading`, `border`, and `match`, and the state roles `disabled`, `hover`, `active`, `warning`, `info`, `selection`, and `focusBorder`. Each role is a style, so it can be a color, bold, or both. `defaultTheme` dims `disabled`, underlines `hover`, bolds `active`, colors `warning` and `info` from the palette, fills `selection` with palette color 8, and draws `focusBorder` in cyan. It uses the terminal's palette and follows its light or dark theme. Spread it to change a role:
+Components, prompts, and Markdown take their styles from a `Theme`. Its roles are `primary`, `success`, `destructive`, `muted`, `highlight`, `selected`, `code`, `link`, `heading`, `border`, and `match`, and the state roles `disabled`, `hover`, `active`, `warning`, `info`, `selection`, and `focusBorder`. Each role is a style, so it can be a color, bold, or both. `defaultTheme` fills `highlight` with palette color 6 and draws its text in the terminal's background, dims `disabled`, underlines `hover`, draws `active`, the open tab, in color 6 and underlined, colors `warning` and `info` from the palette, fills `selection` with palette color 8, and draws `focusBorder` in cyan. It uses the terminal's palette and follows its light or dark theme. Spread it to change a role:
 
 ```ts
 import { defaultTheme, runApp, text } from "tui"
@@ -333,7 +333,7 @@ runApp({
 
 ## Glyphs
 
-The characters components draw with are in a table too, by name: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, which names a box border or is `none`. `runApp` takes `glyphs` for the whole app and every component takes `glyphs` for one instance, and each needs only the names it changes. A glyph can be more than one cell wide: the label beside it moves over, and a click anywhere on a tree's marker still folds its branch. The slider's and the scroll bar's are one cell each.
+The characters components draw with are in a table too, by name: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `check`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, which names a box border or is `none`. `runApp` takes `glyphs` for the whole app and every component takes `glyphs` for one instance, and each needs only the names it changes. A glyph can be more than one cell wide: the label beside it moves over, and a click anywhere on a tree's marker still folds its branch. The slider's and the scroll bar's are one cell each.
 
 `asciiGlyphs` is a full set from the characters every terminal and font has, for a console or a font where the default ones don't draw.
 
@@ -395,6 +395,26 @@ runApp({
 ```
 
 A few parts can be left out. A `Slider` with `showValue: false` draws only its track, and `format` turns its value into the text beside it, such as `` (value) => `${value}%` ``. A `ScrollArea` with `scrollbar: false` gives its content every column. A `Dialog` whose `border` glyph is `"none"` draws its surface with no box, and its body gets the whole rect.
+
+## The classic look
+
+Earlier, the highlight was a plain inverse, a switch was `[●]`, the open tab was bold, and a scroll bar drew its track. That look is `classic`, an object with a `theme`, `glyphs`, and `spacing` to spread into an app's options. `classicTheme` and `classicGlyphs` are its parts, for an app that wants only one.
+
+```ts
+import { classic, Listbox, runApp } from "tui"
+
+const files = [
+  { value: "src", label: "src" },
+  { value: "docs", label: "docs" },
+]
+
+runApp({
+  ...classic,
+  view: (frame) => {
+    Listbox.Root(frame, { id: "files", items: files }, (root) => Listbox.Content(root, frame.rect))
+  },
+})
+```
 
 ## Per-instance styles
 

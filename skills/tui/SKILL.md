@@ -255,7 +255,7 @@ Use `widthOf`, `truncate`, and `wrap` from tui for display width. A wide charact
 Paint the screen before anything else. Use three surfaces: `background` for `frame.rect`, `raised` for panels, and `overlay` for dialogs. Use one accent and semantic colors only for status.
 
 - The `Theme` roles are `primary`, `success`, `destructive`, `muted`, `highlight`, `selected`, `code`, `link`, `heading`, `border`, and `match`. There are no surface, warning, or info roles, so define those as `StyleInput` values.
-- Replace `defaultTheme.highlight`'s inverse selection with a background and a readable foreground. Replace `primary` and `code` when the terminal's palette 6 and 3 show as cyan and yellow.
+- `defaultTheme.highlight` fills the row with palette color 6. With colors of your own, replace it with a background and a readable foreground. Replace `primary` and `code` when the terminal's palette 6 and 3 show as cyan and yellow.
 - Give one pane most of the screen. Inset the page, put a gap between panes, and leave padding inside a box.
 - Use `drawBox` for groups, `drawMeter` for one bounded value, `drawSparkline` for history, `Table` for aligned rows, and `createCanvas` for pixels.
 - Run the app at 80 by 24 and at a wide size, and read a `createTestApp(...).screen()` snapshot. Change one thing at a time.

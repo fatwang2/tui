@@ -58,7 +58,7 @@ A row of tabs, one open at a time.
 | `onValueChange(value, details)` | Reasons: `list-navigation`, `item-press` (a click), or `imperative`. |
 | `loop`                          | Whether Left and Right wrap. True unless set.                        |
 
-Parts: `Root`, `List`, `Item`. A click on an `Item` opens its tab. Left and Right open the tab beside it, Home and End the first and last. The view draws what `root.api.value()` says is open.
+Parts: `Root`, `List`, `Item`. The open tab draws with the theme's `active` role and the others with `muted`. A click on an `Item` opens its tab. Left and Right open the tab beside it, Home and End the first and last. The view draws what `root.api.value()` says is open.
 
 ## Button
 
