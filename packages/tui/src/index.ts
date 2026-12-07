@@ -63,6 +63,7 @@ export {
   type KeyEvent,
   type KeyName,
   type KeyReader,
+  type KeyReaderOptions,
   matchesShortcut,
   type Mouse,
   type MouseAction,
@@ -79,6 +80,8 @@ export {
 } from "./keymap/keymap.ts"
 export {
   bindTerminal,
+  type PixelSize,
+  type SignalName,
   type Terminal,
   type TerminalInput,
   type TerminalOptions,
@@ -91,6 +94,7 @@ export {
   align,
   type Align,
   center,
+  type FocusDetails,
   type Frame,
   inset,
   paint,
@@ -116,7 +120,13 @@ export {
   type RootProps,
 } from "./primitive/primitive.ts"
 export { createListNavigation, type ListNavigationOptions } from "./behaviors/list-navigation.ts"
-export { scrollByKey, scrollIntoView } from "./behaviors/scroll.ts"
+export {
+  anchoredOffset,
+  type ScrollAnchor,
+  scrollByKey,
+  scrollIntoView,
+  wheelOffset,
+} from "./behaviors/scroll.ts"
 export {
   createTextEditing,
   type TextEditingState,
@@ -139,3 +149,8 @@ export {
   type TreeProps,
   type TreeRow,
 } from "./components/tree.ts"
+export { Button, type ButtonProps } from "./components/button.ts"
+export { RadioGroup, type RadioGroupProps } from "./components/radio-group.ts"
+export { Select, type SelectProps } from "./components/select.ts"
+export { Slider, type SliderProps } from "./components/slider.ts"
+export { Switch, type SwitchProps } from "./components/switch.ts"

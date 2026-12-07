@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createAgent } from "../src/agent/agent.ts"
 import {
+  Button,
   CheckboxGroup,
   createMarkdown,
   createStyles,
@@ -13,8 +14,12 @@ import {
   mergeStyles,
   mergeThemes,
   type PrimitiveContext,
+  RadioGroup,
   type RootProps,
+  Select,
+  Slider,
   split,
+  Switch,
   Table,
   Tabs,
   text,
@@ -213,6 +218,43 @@ test("tabs and checkboxes draw their instance's style over their roles", () => {
   assert.equal(app.cell(0, 0).fg, 6)
   assert.equal(app.cell(0, 1).fg, 3)
   assert.equal(app.cell(0, 2).fg, 3)
+})
+
+test("buttons, radios, switches, selects and sliders draw their instance style", () => {
+  const app = createTestApp({
+    columns: 30,
+    rows: 6,
+    view: (frame) => {
+      Button.Root(frame, { id: "button", label: "Go", style: { fg: 6 } }, (root) =>
+        Button.Content(root, { x: 0, y: 0, columns: 30, rows: 1 }),
+      )
+      RadioGroup.Root(
+        frame,
+        { id: "radio", items: choices, defaultValue: "a", style: { fg: 3 } },
+        (root) => RadioGroup.Content(root, { x: 0, y: 1, columns: 30, rows: 1 }),
+      )
+      Switch.Root(
+        frame,
+        { id: "switch", label: "On", defaultChecked: true, style: { fg: 2 } },
+        (root) => Switch.Content(root, { x: 0, y: 2, columns: 30, rows: 1 }),
+      )
+      Select.Root(
+        frame,
+        { id: "select", items: choices, defaultValue: "a", style: { fg: 1 } },
+        (root) => Select.Content(root, { x: 0, y: 3, columns: 30, rows: 1 }),
+      )
+      Slider.Root(
+        frame,
+        { id: "slider", label: "Vol", defaultValue: 50, style: { fg: 4 } },
+        (root) => Slider.Content(root, { x: 0, y: 4, columns: 30, rows: 1 }),
+      )
+    },
+  })
+  assert.equal(app.cell(0, 0).fg, 6)
+  assert.equal(app.cell(0, 1).fg, 3)
+  assert.equal(app.cell(0, 2).fg, 2)
+  assert.equal(app.cell(0, 3).fg, 1)
+  assert.equal(app.cell(0, 4).fg, 4)
 })
 
 test("a controlled value and an uncontrolled one keep their instance's style by mouse and key", () => {
