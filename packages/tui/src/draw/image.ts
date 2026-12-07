@@ -182,4 +182,37 @@ function drawImage(frame: Frame, rect: Rect, image: Image) {
   drawCanvas(frame, { x: rect.x, y: rect.y, columns, rows }, image.canvas)
 }
 
-export { createImage, drawImage, type Image }
+/**
+ * Says an image's pixels changed, optionally giving it other pixels and another size. The next
+ * `drawImage` sends them under the same id, so the terminal replaces the picture it has instead
+ * of keeping both.
+ * @experimental
+ */
+function updateImage(
+  image: Image,
+  pixels: Uint8Array = image.pixels,
+  width: number = image.width,
+  height: number = image.height,
+) {
+  image.pixels = pixels
+  image.width = Math.max(0, width | 0)
+  image.height = Math.max(0, height | 0)
+  image.sent = false
+  image.fitted = ""
+}
+
+/**
+ * Frees the terminal's copy of an image that won't be drawn again, such as one for a size the
+ * window no longer has. Drawing it later sends it again.
+ * @experimental
+ */
+function freeImage(frame: Frame, image: Image) {
+  if (image.sent && frame.graphics) {
+    frame.graphicsOut.push(`\x1b_Ga=d,d=I,i=${image.id},q=2\x1b\\`)
+  }
+  image.sent = false
+  image.columns = 0
+  image.rows = 0
+}
+
+export { createImage, drawImage, freeImage, type Image, updateImage }
