@@ -46,3 +46,16 @@ test("an HTML block keeps its Markdown characters literally", () => {
     "Use *this* and [a](https://x)",
   ])
 })
+
+test("adversarial tags and huge HTML blocks parse in linear time", () => {
+  const markdown = createMarkdown(createStyles())
+  const tagStart = performance.now()
+  markdown.lines(`<custom ${" ".repeat(50_000)}x`, 40)
+  const tag = performance.now() - tagStart
+  assert.ok(tag < 2000, `malformed tag took ${Math.round(tag)}ms`)
+
+  const blockStart = performance.now()
+  markdown.lines(`<pre>\n${"\n".repeat(100_000)}</pre>`, 40)
+  const block = performance.now() - blockStart
+  assert.ok(block < 2000, `100k-line block took ${Math.round(block)}ms`)
+})

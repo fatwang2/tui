@@ -46,7 +46,6 @@ const TABLE_DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 const HTML_RAW = /^ {0,3}<(script|pre|style|textarea)(?:\s|>|$)/i
 const HTML_BLOCK =
   /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i
-const HTML_COMPLETE = /^ {0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*?)?\s*\/?>\s*$/
 const BULLETS = ["•", "◦", "▪"]
 // Deeper quotes and list items are laid out as text: hostile input must not exhaust the stack.
 const MAX_NESTING = 16
@@ -91,6 +90,81 @@ function cellsOf(line: string) {
 }
 
 /**
+ * Whether a line is one complete HTML open or closing tag, with nothing else on it: CommonMark's
+ * seventh HTML block kind. Hand-written so a malformed, whitespace-heavy tag is scanned once.
+ */
+function completeTag(line: string) {
+  let at = 0
+  while (at < 3 && line[at] === " ") {
+    at++
+  }
+  if (line[at] !== "<") {
+    return false
+  }
+  at++
+  if (line[at] === "/") {
+    at++
+  }
+  const nameAt = at
+  while (at < line.length && /[A-Za-z0-9-]/.test(line[at] ?? "")) {
+    at++
+  }
+  if (at === nameAt || !/[A-Za-z]/.test(line[nameAt] ?? "")) {
+    return false
+  }
+  while (true) {
+    const before = at
+    while (at < line.length && (line[at] === " " || line[at] === "\t" || line[at] === "\n")) {
+      at++
+    }
+    if (line[at] === ">") {
+      at++
+      break
+    }
+    if (line[at] === "/" && line[at + 1] === ">") {
+      at += 2
+      break
+    }
+    if (at === before) {
+      return false
+    }
+    const attrAt = at
+    while (at < line.length && /[A-Za-z0-9_.:-]/.test(line[at] ?? "")) {
+      at++
+    }
+    if (at === attrAt || !/[A-Za-z_:]/.test(line[attrAt] ?? "")) {
+      return false
+    }
+    if (line[at] === "=") {
+      at++
+      const quote = line[at]
+      if (quote === '"' || quote === "'") {
+        at++
+        while (at < line.length && line[at] !== quote) {
+          at++
+        }
+        if (at >= line.length) {
+          return false
+        }
+        at++
+      } else {
+        const valueAt = at
+        while (at < line.length && !/[ \t\n"'=<>`]/.test(line[at] ?? "")) {
+          at++
+        }
+        if (at === valueAt) {
+          return false
+        }
+      }
+    }
+  }
+  while (at < line.length && (line[at] === " " || line[at] === "\t")) {
+    at++
+  }
+  return at === line.length
+}
+
+/**
  * How a line starts an HTML block, and what ends it: a closing marker, or `""` for a block the
  * CommonMark rules end at a blank line.
  */
@@ -114,7 +188,7 @@ function htmlKind(line: string) {
   if (HTML_BLOCK.test(line)) {
     return { end: "", insensitive: false, interrupt: true }
   }
-  if (HTML_COMPLETE.test(line)) {
+  if (completeTag(line)) {
     // A complete tag on its own line starts a block, but cannot interrupt a paragraph.
     return { end: "", insensitive: false, interrupt: false }
   }
@@ -600,22 +674,28 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
       const html = htmlKind(line)
       if (html) {
         gap()
-        let htmlText = line
+        const parts = [line]
         index++
-        const ends = () =>
-          html.insensitive ? htmlText.toLowerCase().includes(html.end) : htmlText.includes(html.end)
+        const end = html.insensitive ? html.end.toLowerCase() : html.end
+        const ends = (value: string) =>
+          html.end !== "" &&
+          (html.insensitive ? value.toLowerCase().includes(end) : value.includes(end))
         if (html.end) {
-          while (!ends() && index < source.length) {
-            htmlText += ` ${source[index] ?? ""}`
+          // Each line is checked once, never the whole block again, so a long block stays linear.
+          let closed = ends(line)
+          while (!closed && index < source.length) {
+            const next = source[index] ?? ""
+            parts.push(next)
             index++
+            closed = ends(next)
           }
         } else {
           while (index < source.length && (source[index] ?? "").trim()) {
-            htmlText += ` ${source[index] ?? ""}`
+            parts.push(source[index] ?? "")
             index++
           }
         }
-        const plain = plainHtml(htmlText).trim()
+        const plain = plainHtml(parts.join(" ")).trim()
         if (plain) {
           // An HTML block is raw: its text is not Markdown, so it is laid out as it is.
           append(out, flow([{ text: plain, flags: 0 }], columns))
