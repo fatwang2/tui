@@ -515,6 +515,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.cursor = null
     frame.trapDepth = 0
     frame.traps.length = 0
+    frame.keysFirst.length = 0
     frame.trapIds.length = 0
     frame.agents.length = 0
     frame.privateParts.length = 0
@@ -754,6 +755,13 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     }
     if (item.mouse) {
       return point(item, item.mouse)
+    }
+    // An open dialog's own keys see every key first, its parts' included.
+    for (let index = frame.keysFirst.length - 1; index >= 0; index--) {
+      if (frame.keysFirst[index]?.(item)) {
+        frame.redraw()
+        return APP
+      }
     }
     if ((item.name === "tab" && !item.ctrl && !item.alt) || matchesShortcut(item, "shift+tab")) {
       // A part that takes Tab gets it first, for tab insertion or completion.

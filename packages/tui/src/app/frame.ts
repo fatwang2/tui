@@ -146,6 +146,8 @@ interface Frame {
   privateParts: { rect: Rect; privacy: "secret" | "hidden" }[]
   /** @internal The keys of each open dialog, outermost first. */
   traps: ((key: Key) => boolean)[]
+  /** @internal The traplike parts that see each key first, outermost first: an open dialog's own keys. */
+  keysFirst: ((key: Key) => boolean)[]
   /** @internal */
   redraw: () => void
   /**
@@ -202,6 +204,7 @@ function createFrame(
     trapDepth: 0,
     trapIds: [],
     traps: [],
+    keysFirst: [],
     agents: [],
     privateParts: [],
     redraw,
