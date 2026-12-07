@@ -30,7 +30,7 @@ interface SliderProps extends RootProps {
   max?: number
   /** How far a key moves it. 1 unless set. */
   step?: number
-  /** Whether it takes keys and clicks. A disabled slider draws muted and Tab skips it. */
+  /** Whether it takes keys and clicks. A disabled slider draws with the `disabled` role and Tab skips it. */
   disabled?: boolean
 }
 
@@ -210,10 +210,10 @@ function createSlider() {
         if (width > 0) {
           const fraction = max > min ? (value - min) / (max - min) : 0
           const knob = Math.min(width - 1, Math.max(0, Math.round(fraction * (width - 1))))
-          const filledStyle = styleOf(disabled ? theme.muted : theme.primary)
+          const filledStyle = styleOf(disabled ? theme.disabled : theme.primary)
           const knobStyle = styleOf(
             disabled
-              ? theme.muted
+              ? theme.disabled
               : part.focused
                 ? mergeStyles(theme.primary, theme.highlight)
                 : theme.primary,
@@ -233,7 +233,7 @@ function createSlider() {
           )
         }
         const valueStyle = styleOf(
-          disabled ? theme.muted : part.focused ? mergeStyles(NONE, theme.highlight) : NONE,
+          disabled ? theme.disabled : part.focused ? mergeStyles(NONE, theme.highlight) : NONE,
         )
         text(
           part.frame,

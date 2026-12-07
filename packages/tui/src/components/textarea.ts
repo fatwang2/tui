@@ -325,7 +325,16 @@ function createTextarea() {
           field.state.offset = offset
           for (let row = 0; row < field.rect.rows && offset + row < rows.length; row++) {
             const { start, end } = rows[offset + row]
-            text(field.frame, x, y + row, value.slice(start, end), field.style, field.rect)
+            text(
+              field.frame,
+              x,
+              y + row,
+              value.slice(start, end),
+              field.props.disabled === true
+                ? instanceStyle(field.theme.disabled, field.props.style ?? {})
+                : field.style,
+              field.rect,
+            )
           }
           if (field.focused && at >= offset && at < offset + field.rect.rows) {
             const column = Math.min(
