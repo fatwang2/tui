@@ -38,6 +38,8 @@ A component is a `Root` plus one or more parts. Draw the root with the frame, it
 
 Roots also take the focus props: `autoFocus` asks for the focus when nothing else does, `tabIndex` sets the place in Tab order, `disabled` takes the component out of Tab order, and `onFocus(details)` and `onBlur(details)` hear each change once. The app moves the focus with `app.focus(id)`, where `id` is a component's `id` or one of its part ids, and reads it with `app.focused()`. Tab visits parts with a `tabIndex` first, lowest first, then the rest in draw order. A part built with `definePrimitive` can accept Tab itself with the `acceptsTab` slot option.
 
+The lists — `Listbox`, `CheckboxGroup`, `RadioGroup`, `Table`, `Tree`, and `Select` — also take `typeahead` and `spaceSelects`. `typeahead: false` leaves letter keys to the app instead of moving the highlight to a matching item; `spaceSelects: false` leaves Space to the app instead of picking, choosing, or checking the highlighted item. Both are true unless set, so an app that uses letters as commands can keep them.
+
 ## The state contract
 
 Each piece of state follows one contract: a controlled prop, an uncontrolled default, and a change callback.
@@ -110,6 +112,62 @@ runApp({ view })
 ```
 
 Space toggles the highlighted file, and Shift+Down extends the selection from the last file chosen. The footer reads the controlled `selectedValues` back as it changes.
+
+## List keys
+
+`Listbox`, `CheckboxGroup`, `RadioGroup`, `Table`, `Tree`, and `Select` use typed letters for typeahead and Space to pick, choose, or check the highlighted item. An app that uses those keys for commands sets `typeahead: false` and `spaceSelects: false`; the list then leaves them to the app's `keys` handler, while the keys it still owns, such as the arrows and Enter, work as before.
+
+```ts
+import assert from "node:assert/strict"
+import { createTestApp, type Frame, Listbox } from "tui"
+
+const mailboxes = [
+  { value: "inbox", label: "Inbox" },
+  { value: "drafts", label: "Drafts" },
+  { value: "sent", label: "Sent" },
+]
+const state = { picked: "", action: "" }
+
+const app = createTestApp({
+  columns: 16,
+  rows: 3,
+  view: (frame: Frame) => {
+    Listbox.Root(
+      frame,
+      {
+        id: "mailboxes",
+        items: mailboxes,
+        typeahead: false,
+        spaceSelects: false,
+        onValueChange: (value) => (state.picked = value),
+      },
+      (root) => Listbox.Content(root, frame.rect),
+    )
+  },
+  keys: (key) => {
+    if (key.name === "char" && key.text === "s") {
+      state.action = "star"
+      return true
+    }
+    if (key.name === "char" && key.text === " ") {
+      state.action = "preview"
+      return true
+    }
+    return false
+  },
+})
+
+app.press("s")
+app.press("space")
+assert.equal(state.action, "preview")
+assert.equal(state.picked, "")
+app.press("down")
+app.press("enter")
+assert.equal(state.picked, "drafts")
+console.log(app.screen().join("\n"))
+```
+
+The list leaves `s` and Space to the app, so the app stars and previews without moving the highlight or picking an item. Down and Enter still belong to the list, so the app can navigate and pick when it wants to.
 
 ## Basic controls
 

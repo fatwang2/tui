@@ -10,6 +10,7 @@ import {
   wheelOffset,
   wheelSteps,
 } from "../behaviors/scroll.ts"
+import type { ListKeysProps } from "../behaviors/list-keys.ts"
 import { createTypeahead } from "../behaviors/typeahead.ts"
 import type { StyleInput } from "../cells/style.ts"
 import {
@@ -39,7 +40,7 @@ interface TableRow {
 }
 
 /** @experimental */
-interface TableProps extends RootProps {
+interface TableProps extends RootProps, ListKeysProps {
   columns?: readonly TableColumn[]
   rows?: readonly TableRow[]
   /** The chosen row's value, controlled. */
@@ -255,7 +256,13 @@ function createTable() {
           moveTo(value, "list-navigation", key)
           return true
         }
-        if (key.name === "char" && key.text !== " " && !key.ctrl && !key.alt) {
+        if (
+          context.props().typeahead !== false &&
+          key.name === "char" &&
+          key.text !== " " &&
+          !key.ctrl &&
+          !key.alt
+        ) {
           const labels = new Map(list.map((row) => [row.value, row.cells[0] ?? row.value]))
           const found = typeahead.find(
             list.map((row) => row.value),
@@ -269,6 +276,7 @@ function createTable() {
           }
         }
         const space =
+          context.props().spaceSelects !== false &&
           key.name === "char" &&
           key.text === " " &&
           !key.alt &&
