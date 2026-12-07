@@ -260,3 +260,61 @@ test("a wheel as arrows goes to the non-focusable view under the pointer, not th
   assert.deepEqual(inner, [1])
   assert.deepEqual(outer, [])
 })
+
+test("a wheel as arrows navigates a non-focusable listbox inside a scroll area", () => {
+  const highlighted: string[] = []
+  const outer: number[] = []
+  const app = createTestApp({
+    mouse: true,
+    wheelAsArrows: true,
+    columns: 10,
+    rows: 3,
+    view: (frame: Frame) =>
+      ScrollArea.Root(
+        frame,
+        { id: "outer", lines, onOffsetChange: (offset) => outer.push(offset) },
+        (root) =>
+          ScrollArea.Viewport(root, frame.rect, (viewport) =>
+            Listbox.Root(
+              viewport.frame,
+              {
+                id: "list",
+                items,
+                focusable: false,
+                onHighlight: (value) => highlighted.push(value),
+              },
+              (list) => Listbox.Content(list, viewport.rect),
+            ),
+          ),
+      ),
+  })
+  app.input(wheel(1, 1))
+  assert.deepEqual(highlighted, ["item-1"])
+  assert.deepEqual(outer, [])
+})
+
+test("a canceled wheel-as-arrows change is reported once", () => {
+  const calls: number[] = []
+  const app = createTestApp({
+    mouse: true,
+    wheelAsArrows: true,
+    columns: 10,
+    rows: 3,
+    view: (frame: Frame) =>
+      ScrollArea.Root(
+        frame,
+        {
+          id: "log",
+          lines,
+          offset: 0,
+          onOffsetChange: (offset, details) => {
+            calls.push(offset)
+            details.cancel()
+          },
+        },
+        (root) => ScrollArea.Viewport(root, frame.rect),
+      ),
+  })
+  app.input(wheel(1, 1))
+  assert.deepEqual(calls, [1])
+})

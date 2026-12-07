@@ -521,6 +521,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.regions.length = 0
     frame.owner = ""
     frame.blocked = false
+    frame.keysHandler = null
     frame.animating = false
     const before = frame.focused
     const trapsBefore = openTraps
@@ -731,17 +732,16 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       }
       const arrow = ARROWS[mouse.action]
       if (arrow && !region.disabled) {
-        // The part under the pointer first, focused or not, then the part it is drawn in.
+        const owner = region.owner ? targetOf(region.owner) : undefined
+        // The part under the pointer first, focused or not, then the part it is drawn in. A
+        // focusable part's region and its owner share one handler, so it runs once.
         if (region.keys?.(arrowKey(arrow))) {
           frame.redraw()
           return COMPONENT
         }
-        if (region.owner) {
-          const owner = targetOf(region.owner)
-          if (owner?.keys(arrowKey(arrow))) {
-            frame.redraw()
-            return COMPONENT
-          }
+        if (owner && owner.keys !== region.keys && owner.keys(arrowKey(arrow))) {
+          frame.redraw()
+          return COMPONENT
         }
       }
     }

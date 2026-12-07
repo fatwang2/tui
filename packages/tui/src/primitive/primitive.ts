@@ -496,6 +496,8 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         options.disabled === true ||
         (typeof options.disabled === "function" && options.disabled(current))
       const blocked = frame.blocked || disabled
+      const parentKeys = frame.keysHandler
+      const ownsKeys = own !== undefined || root !== undefined
       if (focusable) {
         const acceptsTab =
           options.acceptsTab === true ||
@@ -531,7 +533,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
             owner: region,
             trapped,
             disabled: blocked,
-            keys,
+            keys: ownsKeys ? keys : parentKeys,
             press: press ? (key) => press(current, key) : null,
             mouse: mouse ? (key) => mouse(key, current) : null,
             wheel: wheel ? (key) => wheel(key, current) : null,
@@ -543,6 +545,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       }
       const blockedBefore = frame.blocked
       frame.blocked = blocked
+      frame.keysHandler = ownsKeys ? keys : parentKeys
       if (options.decorate) {
         current.rect = options.decorate(current)
       }
@@ -552,6 +555,7 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
         options.draw(current)
       }
       frame.blocked = blockedBefore
+      frame.keysHandler = parentKeys
       frame.owner = owner
       if (options.trap) {
         frame.trapDepth--

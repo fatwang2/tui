@@ -132,6 +132,8 @@ interface Frame {
   owner: string
   /** @internal Whether a part around the one being drawn is disabled. */
   blocked: boolean
+  /** @internal The nearest part's keys below the one being drawn. */
+  keysHandler: ((key: Key) => boolean) | null
   /** @internal */
   focusables: Focusable[]
   /** @internal */
@@ -201,6 +203,7 @@ function createFrame(
     regions: [],
     owner: "",
     blocked: false,
+    keysHandler: null,
     focusables: [],
     focused: "",
     serial: serials++,
