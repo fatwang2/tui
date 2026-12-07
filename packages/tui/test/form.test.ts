@@ -437,6 +437,49 @@ test("a hidden field emits no changes", () => {
   assert.deepEqual(result.changes, [])
 })
 
+test("a hidden field leaves no trace in an agent snapshot", () => {
+  const app = createTestApp({
+    columns: 30,
+    rows: 8,
+    view: (frame: Frame) =>
+      Form.Root(
+        frame,
+        {
+          id: "mixed",
+          fields: [
+            { name: "shown", label: "Shown", defaultValue: "public-text" },
+            {
+              name: "hidden",
+              label: "Hidden",
+              defaultValue: "hidden-text",
+              description: "hidden-note",
+              agent: "hidden",
+            },
+            { name: "after", label: "After", defaultValue: "after-text" },
+          ],
+          onSubmit: () => {},
+        },
+        (root) => Form.Content(root, { x: 0, y: 0, columns: 30, rows: 8 }),
+      ),
+  })
+  const { screen } = createAgent(app).snapshot()
+  const drawn = JSON.stringify(screen)
+  assert.equal(drawn.includes("Hidden"), false, "the label")
+  assert.equal(drawn.includes("hidden-text"), false, "the value")
+  assert.equal(drawn.includes("hidden-note"), false, "the description")
+  assert.ok(screen.some((line) => line.includes("public-text")))
+  assert.ok(screen.some((line) => line.includes("after-text")))
+  assert.deepEqual(app.screen().slice(0, 7), [
+    "Shown",
+    "public-text",
+    "Hidden",
+    "hidden-text",
+    "hidden-note",
+    "After",
+    "after-text",
+  ])
+})
+
 test("a field's message stays inside Form.Content's rect", () => {
   const app = createTestApp({
     columns: 20,

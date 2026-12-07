@@ -307,7 +307,9 @@ function createForm() {
             if (y >= bottom) {
               break
             }
+            const top = y
             const error = content.api.error(field.name)
+            const agent = privacyOf(content.props.agent, field.agent)
             if (field.label !== undefined) {
               const at = text(
                 frame,
@@ -337,7 +339,6 @@ function createForm() {
               rows: Math.max(0, Math.min(1, bottom - y - rows)),
             }
             const shown = message !== undefined && status.rows > 0
-            const agent = privacyOf(content.props.agent, field.agent)
             const props: InputProps = {
               id: `${content.core.id}:${field.name}`,
               label: field.label ?? field.name,
@@ -378,6 +379,13 @@ function createForm() {
               })
             }
             y += rows + (shown ? 1 : 0)
+            if (agent === "hidden") {
+              // A hidden field leaves no trace for agents, label row included.
+              frame.privateParts.push({
+                rect: { x, y: top, columns, rows: Math.min(bottom, y) - top },
+                privacy: "hidden",
+              })
+            }
           }
         },
       })
