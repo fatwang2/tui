@@ -332,9 +332,10 @@ function createListbox() {
         },
         draw: (item) => {
           const { x, y, columns } = item.rect
-          const line = truncate(item.label, Math.max(0, columns - 2))
-          const padding = " ".repeat(Math.max(0, columns - 1 - widthOf(line)))
-          text(item.frame, x, y, ` ${line}${padding}`, item.style, item.rect)
+          const pad = item.spacing.padding
+          const line = truncate(item.label, Math.max(0, columns - pad * 2))
+          const rest = " ".repeat(Math.max(0, columns - pad - widthOf(line)))
+          text(item.frame, x, y, " ".repeat(pad) + line + rest, item.style, item.rect)
         },
       })
       const Content = slot("content", {

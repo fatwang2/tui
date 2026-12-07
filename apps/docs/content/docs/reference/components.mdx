@@ -4,7 +4,7 @@ description: Props, parts, and state for the built-in components, plus the primi
 type: reference
 ---
 
-Every component takes the root props `id` (tells two instances apart and keeps their state), `label` (what it is called for agents), `agent` (`"secret"` shows its values as `"[redacted]"` to agents; `"hidden"` leaves it out), `theme` (roles to draw this instance with, each keeping the app theme's settings it does not set), and `style` (a style for its content, drawn over the role styles).
+Every component takes the root props `id` (tells two instances apart and keeps their state), `label` (what it is called for agents), `agent` (`"secret"` shows its values as `"[redacted]"` to agents; `"hidden"` leaves it out), `theme` (roles to draw this instance with, each keeping the app theme's settings it does not set), `style` (a style for its content, drawn over the role styles), `glyphs` (the characters this instance draws with, over the app's), and `spacing` (the cells it leaves between its parts, over the app's).
 
 The focus props are `autoFocus` (takes the focus when nothing else does), `tabIndex` (its place in Tab order, lowest first; parts of components without one follow in draw order), `disabled` (takes no keys and is skipped by Tab and `focus`), `onFocus(details)`, and `onBlur(details)`.
 
@@ -109,6 +109,8 @@ A number in a range.
 | `onValueChange(value, details)` | Reasons: `list-navigation`, `item-press`, or `imperative`.         |
 | `min`, `max`                    | The ends of the range. 0 and 100 unless set.                       |
 | `step`                          | How far a key moves it. 1 unless set.                              |
+| `format(value)`                 | The value as text beside the track. The number unless set.         |
+| `showValue`                     | Whether the value is drawn beside the track. It is unless `false`. |
 | `disabled`                      | Skips it in Tab order. It draws muted and takes no keys or clicks. |
 
 Parts: `Root`, `Content`. Left and Down lower the value, Right and Up raise it, Home and End go to either end, PageUp and PageDown move ten steps, and a click on the track sets it. `label` is drawn before the track. `root.api.setValue(value)` and `root.api.stepBy(steps)` change it.
@@ -220,6 +222,7 @@ Content taller than its view.
 | --------------------------------- | -------------------------------------------------------------------------------- |
 | `lines`                           | Lines drawn by `Viewport` when it is given no body.                              |
 | `total`                           | How many rows the content has when a body draws it. The lines' count by default. |
+| `scrollbar`                       | Whether a bar on the right shows where the view is. It does unless `false`.      |
 | `offset`, `defaultOffset`         | The first row in view.                                                           |
 | `onOffsetChange(offset, details)` | Reasons: `keyboard`, `wheel`, `imperative`, or `follow`.                         |
 | `anchor`                          | `"top"` keeps the first row; `"end"` keeps the distance from the last row.       |

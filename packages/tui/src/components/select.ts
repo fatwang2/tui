@@ -276,8 +276,9 @@ function createSelect() {
         const label = part.props.label ? `${part.props.label}: ` : ""
         const columns = Math.max(0, part.rect.columns)
         const arrow = open ? part.glyphs.selectOpen : part.glyphs.selectClosed
-        const room = Math.max(0, columns - 1 - widthOf(arrow))
-        const line = `${truncate(label + shown, room)} ${arrow}`
+        const gap = " ".repeat(part.spacing.gap)
+        const room = Math.max(0, columns - part.spacing.gap - widthOf(arrow))
+        const line = truncate(label + shown, room) + gap + arrow
         const base = disabled
           ? theme.disabled
           : part.focused
@@ -312,7 +313,7 @@ function createSelect() {
             ? instanceStyle(highlighted, part.props.style)
             : highlighted
           const mark = selected ? part.glyphs.selected : " ".repeat(widthOf(part.glyphs.selected))
-          const rowLine = truncate(`${mark} ${item.label || item.value}`, columns)
+          const rowLine = truncate(mark + gap + (item.label || item.value), columns)
           text(part.frame, part.rect.x, part.rect.y + 1 + row, rowLine, itemStyle, part.rect)
         }
       }

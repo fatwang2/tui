@@ -408,7 +408,7 @@ function createTree() {
           if (!onRow) {
             return
           }
-          const marker = item.rect.x + onRow.depth * 2
+          const marker = item.rect.x + onRow.depth * item.spacing.indent
           const across = Math.max(
             1,
             widthOf(onRow.expanded ? item.glyphs.expanded : item.glyphs.collapsed),
@@ -433,9 +433,9 @@ function createTree() {
           }
           const { expanded, collapsed } = item.glyphs
           const marker = onRow.hasChildren
-            ? `${onRow.expanded ? expanded : collapsed} `
-            : " ".repeat(Math.max(widthOf(expanded), widthOf(collapsed)) + 1)
-          const prefix = "  ".repeat(onRow.depth) + marker
+            ? (onRow.expanded ? expanded : collapsed) + " ".repeat(item.spacing.gap)
+            : " ".repeat(Math.max(widthOf(expanded), widthOf(collapsed)) + item.spacing.gap)
+          const prefix = " ".repeat(onRow.depth * item.spacing.indent) + marker
           const { x, y, columns } = item.rect
           const room = Math.max(0, columns - widthOf(prefix))
           const label = truncate(onRow.label, room)

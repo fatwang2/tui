@@ -36,6 +36,7 @@ import type { AgentApp } from "../agent/agent.ts"
 import { takeControlledChange } from "../primitive/primitive.ts"
 import { createFrame, type Focusable, type Frame } from "./frame.ts"
 import { defaultGlyphs, type Glyphs, mergeGlyphs } from "./glyphs.ts"
+import { defaultSpacing, mergeSpacing, type Spacing } from "./spacing.ts"
 import { defaultTheme, type Theme } from "./theme.ts"
 
 /**
@@ -65,6 +66,8 @@ interface AppOptions {
   theme?: Theme
   /** The glyphs components draw with, over `defaultGlyphs`: only the ones the app changes. */
   glyphs?: Partial<Glyphs>
+  /** The spacing components draw with, over `defaultSpacing`: only what the app changes. */
+  spacing?: Partial<Spacing>
   /**
    * Draws inline in this many rows below the cursor, under what the terminal already shows,
    * instead of on the alternate screen: a command's prompt or progress. Its last frame stays when
@@ -241,6 +244,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     },
     options.theme ?? defaultTheme,
     mergeGlyphs(defaultGlyphs, options.glyphs),
+    mergeSpacing(defaultSpacing, options.spacing),
   )
 
   frame.animate = () => {

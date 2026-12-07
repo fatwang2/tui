@@ -333,7 +333,7 @@ runApp({
 
 ## Glyphs
 
-The characters components draw with are in a table too, by name: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, which names a box border. `runApp` takes `glyphs` for the whole app and every component takes `glyphs` for one instance, and each needs only the names it changes. A glyph can be more than one cell wide: the label beside it moves over, and a click anywhere on a tree's marker still folds its branch. The slider's and the scroll bar's are one cell each.
+The characters components draw with are in a table too, by name: `checked` and `unchecked`, `radioOn` and `radioOff`, `switchOn` and `switchOff`, `expanded` and `collapsed`, `selectOpen` and `selectClosed`, `selected`, `sliderFilled`, `sliderEmpty` and `sliderKnob`, `scrollThumb` and `scrollTrack`, `buttonStart` and `buttonEnd`, and `border`, which names a box border or is `none`. `runApp` takes `glyphs` for the whole app and every component takes `glyphs` for one instance, and each needs only the names it changes. A glyph can be more than one cell wide: the label beside it moves over, and a click anywhere on a tree's marker still folds its branch. The slider's and the scroll bar's are one cell each.
 
 `asciiGlyphs` is a full set from the characters every terminal and font has, for a console or a font where the default ones don't draw.
 
@@ -367,6 +367,34 @@ runApp({
 ```
 
 A custom primitive reads the resolved table from `part.glyphs`.
+
+## Spacing
+
+The cells components leave between and around what they draw are a third table. `gap` is what sits between a mark and its label: a checkbox, a radio mark, a switch, a tree's marker, a select's arrow, and a slider's label and value. `padding` is what sits either side of a button's label, a tab's, and a list row's. `indent` is what each level of a tree moves its rows in, and `columnGap` is what sits between a table's columns. `defaultSpacing` is one cell for each and two for `indent`. `runApp` takes `spacing` for the app and every component takes it for one instance, each with only the names it changes. Clicks follow: a tab and a tree's marker are pressed where the spacing put them.
+
+```ts
+import { Listbox, runApp, split, Tree } from "tui"
+
+const files = [
+  { value: "src", label: "src", children: [{ value: "app", label: "app.ts" }] },
+  { value: "docs", label: "docs" },
+]
+
+runApp({
+  spacing: { padding: 2 },
+  view: (frame) => {
+    const [left, right] = split(frame.rect, "columns", [24, -1])
+    Listbox.Root(frame, { id: "list", items: files }, (root) => Listbox.Content(root, left))
+    Tree.Root(
+      frame,
+      { id: "tree", items: files, defaultExpanded: ["src"], spacing: { indent: 4, gap: 2 } },
+      (root) => Tree.Content(root, right),
+    )
+  },
+})
+```
+
+A few parts can be left out. A `Slider` with `showValue: false` draws only its track, and `format` turns its value into the text beside it, such as `` (value) => `${value}%` ``. A `ScrollArea` with `scrollbar: false` gives its content every column. A `Dialog` whose `border` glyph is `"none"` draws its surface with no box, and its body gets the whole rect.
 
 ## Per-instance styles
 

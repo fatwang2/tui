@@ -29,11 +29,11 @@ interface Glyphs {
   /** A `ScrollArea`'s bar: the part in view, and the rest. One cell each. */
   scrollThumb: string
   scrollTrack: string
-  /** Around a `Button`'s label. */
+  /** Before and after a `Button`'s label and its padding. */
   buttonStart: string
   buttonEnd: string
-  /** A `Dialog`'s border: `rounded`, `single`, `double`, `heavy` or `ascii`. */
-  border: "rounded" | "single" | "double" | "heavy" | "ascii"
+  /** A `Dialog`'s border: `rounded`, `single`, `double`, `heavy` or `ascii`, or `none`. */
+  border: "rounded" | "single" | "double" | "heavy" | "ascii" | "none"
 }
 
 /**
@@ -57,8 +57,8 @@ const defaultGlyphs: Glyphs = {
   sliderKnob: "●",
   scrollThumb: "┃",
   scrollTrack: "│",
-  buttonStart: "[ ",
-  buttonEnd: " ]",
+  buttonStart: "[",
+  buttonEnd: "]",
   border: "rounded",
 }
 
@@ -84,8 +84,8 @@ const asciiGlyphs: Glyphs = {
   sliderKnob: "O",
   scrollThumb: "#",
   scrollTrack: "|",
-  buttonStart: "[ ",
-  buttonEnd: " ]",
+  buttonStart: "[",
+  buttonEnd: "]",
   border: "ascii",
 }
 

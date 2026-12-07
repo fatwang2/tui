@@ -112,7 +112,7 @@ function createTabs() {
           }
           let column = list.rect.x
           for (const item of list.api.items()) {
-            const width = widthOf(` ${item.label || item.value} `)
+            const width = widthOf(item.label || item.value) + list.spacing.padding * 2
             if (mouse.x >= column && mouse.x < column + width) {
               list.api.open(item.value, key)
               return true
@@ -129,7 +129,8 @@ function createTabs() {
           const right = x + columns
           let column = x
           for (const item of list.api.items()) {
-            const label = ` ${item.label || item.value} `
+            const pad = " ".repeat(list.spacing.padding)
+            const label = pad + (item.label || item.value) + pad
             if (column + widthOf(label) > right) {
               break
             }

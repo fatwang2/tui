@@ -68,9 +68,16 @@ function createButton() {
       function drawButton(part: ButtonPart) {
         const theme = part.theme
         const { buttonStart, buttonEnd } = part.glyphs
+        const pad = " ".repeat(part.spacing.padding)
         const label = truncate(
           part.props.label ?? "",
-          Math.max(0, part.rect.columns - widthOf(buttonStart) - widthOf(buttonEnd)),
+          Math.max(
+            0,
+            part.rect.columns -
+              widthOf(buttonStart) -
+              widthOf(buttonEnd) -
+              part.spacing.padding * 2,
+          ),
         )
         const base =
           part.props.disabled === true
@@ -83,7 +90,7 @@ function createButton() {
           part.frame,
           part.rect.x,
           part.rect.y,
-          `${buttonStart}${label}${buttonEnd}`,
+          buttonStart + pad + label + pad + buttonEnd,
           style,
           part.rect,
         )
