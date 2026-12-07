@@ -2,7 +2,14 @@ import { type Frame, text } from "../app/frame.ts"
 import type { Rect } from "../cells/cells.ts"
 import type { StyleInput, Styles } from "../cells/style.ts"
 import { defaultTheme, mergeStyles, type Theme } from "../app/theme.ts"
-import { clusterAt, clusterEnd, clusterWidth, isBreakingSpace, widthOf } from "../text/text.ts"
+import {
+  breaksBetween,
+  clusterAt,
+  clusterEnd,
+  clusterWidth,
+  isBreakingSpace,
+  widthOf,
+} from "../text/text.ts"
 
 /**
  * A run of text in one style, from `styles.style`.
@@ -277,7 +284,10 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
     return url ? styles.style(mergeStyles(style, { link: url })) : id
   }
 
-  /** Lays pieces out in rows `columns` wide, breaking at spaces, or in a word wider than a row. */
+  /**
+   * Lays pieces out in rows `columns` wide, breaking at spaces and between Chinese or Japanese
+   * characters, or in a word wider than a row.
+   */
   function flow(pieces: readonly Piece[], columns: number) {
     const room = Math.max(1, columns)
     const lines: Line[] = []
@@ -301,6 +311,31 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
       line = []
       used = 0
     }
+    /** Puts a run that has nowhere to break on the row, or on the next when it doesn't fit. */
+    const place = (word: string, flags: number, url: string | undefined) => {
+      const width = widthOf(word)
+      if (used + width > room && used > 0) {
+        next()
+      }
+      if (width <= room) {
+        add(word, flags, url)
+        used += width
+        return
+      }
+      // Wider than a row: broken between its characters.
+      let at = 0
+      while (at < word.length) {
+        const packed = clusterAt(word, at)
+        const end = clusterEnd(packed)
+        const cluster = clusterWidth(packed)
+        if (used + cluster > room && used > 0) {
+          next()
+        }
+        add(word.slice(at, end), flags, url)
+        used += cluster
+        at = end
+      }
+    }
     for (const piece of pieces) {
       // Only a space, tab or line break breaks a line: a no-break space stays in its word.
       for (const word of piece.text.split(/([ \t\n]+)/)) {
@@ -315,28 +350,20 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
           }
           continue
         }
-        const width = widthOf(word)
-        if (used + width > room && used > 0) {
-          next()
-        }
-        if (width <= room) {
-          add(word, piece.flags, piece.url)
-          used += width
-          continue
-        }
-        // Wider than a row: broken between its characters.
+        // Chinese and Japanese have no spaces: a word breaks again between their characters.
+        let start = 0
         let at = 0
+        let previous = -1
         while (at < word.length) {
-          const packed = clusterAt(word, at)
-          const end = clusterEnd(packed)
-          const cluster = clusterWidth(packed)
-          if (used + cluster > room && used > 0) {
-            next()
+          const point = word.codePointAt(at) ?? 0
+          if (at > start && breaksBetween(previous, point)) {
+            place(word.slice(start, at), piece.flags, piece.url)
+            start = at
           }
-          add(word.slice(at, end), piece.flags, piece.url)
-          used += cluster
-          at = end
+          previous = point
+          at = clusterEnd(clusterAt(word, at))
         }
+        place(word.slice(start), piece.flags, piece.url)
       }
     }
     if (line.length || lines.length === 0) {

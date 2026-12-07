@@ -10,7 +10,14 @@ import {
   type RootProps,
 } from "../primitive/primitive.ts"
 import { type Key, matchesShortcut } from "../terminal/keys.ts"
-import { clusterAt, clusterEnd, clusterWidth, isBreakingSpace, widthOf } from "../text/text.ts"
+import {
+  breaksBetween,
+  clusterAt,
+  clusterEnd,
+  clusterWidth,
+  isBreakingSpace,
+  widthOf,
+} from "../text/text.ts"
 
 /** @experimental */
 interface TextareaProps extends RootProps {
@@ -41,8 +48,9 @@ interface Row {
 
 /**
  * The rows `value` takes `columns` wide: a row for each line, and lines longer than that wrapped
- * after their last space that fits, or anywhere in a word longer than a row. A space where a row
- * ends stays on it, past the edge, so every index of the text is on a row.
+ * after their last space that fits or between Chinese or Japanese characters, or anywhere in a
+ * word longer than a row. A space where a row ends stays on it, past the edge, so every index of
+ * the text is on a row.
  */
 function layout(value: string, columns: number) {
   const room = Math.max(1, columns)
@@ -54,12 +62,18 @@ function layout(value: string, columns: number) {
     let rowStart = start
     let used = 0
     let breakAt = -1
+    let previous = -1
     let at = start
     while (at < stop) {
       const packed = clusterAt(value, at)
       const end = clusterEnd(packed)
       const width = clusterWidth(packed)
       const space = isBreakingSpace(value.slice(at, end))
+      const point = value.codePointAt(at) ?? 0
+      if (!space && at > rowStart && previous >= 0 && breaksBetween(previous, point)) {
+        breakAt = at
+      }
+      previous = space ? -1 : point
       if (used + width > room && !space && at > rowStart) {
         const cut = breakAt > rowStart ? breakAt : at
         rows.push({ start: rowStart, end: cut })

@@ -126,6 +126,55 @@ function isBreakingSpace(char: string) {
   return char === " " || char === "\t" || char === "\n" || char === "\r"
 }
 
+/** Characters a line may not start with: closing brackets and quotes, and punctuation that ends a phrase. */
+const CLOSING =
+  "!),.:;?]}%、。，．：；！？）］｝」』】〉》〕〗〙〛〞〟”’…‥・ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ｡｣､"
+
+/** Characters a line may not end with: opening brackets and quotes. */
+const OPENING = "([{‘“（［｛「『【〈《〔〖〘〚〝｢"
+
+function among(set: string, codePoint: number) {
+  // Ideographs, Hangul and most other wide characters are in neither set.
+  if (codePoint >= 0x3100 && codePoint < 0xff00) {
+    return false
+  }
+  for (let index = 0; index < set.length; index++) {
+    if (set.charCodeAt(index) === codePoint) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Chinese and Japanese characters, their punctuation and full-width forms: scripts without spaces. */
+function isIdeographic(codePoint: number) {
+  return (
+    (codePoint >= 0x2e80 && codePoint <= 0x9fff) ||
+    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+    (codePoint >= 0xfe30 && codePoint <= 0xfe4f) ||
+    (codePoint >= 0xff00 && codePoint <= 0xffef) ||
+    (codePoint >= 0x20000 && codePoint <= 0x3ffff)
+  )
+}
+
+/**
+ * Whether a line may break between two characters with no space between them. Chinese and
+ * Japanese put no spaces between words, so a line may break before or after any of their
+ * characters, but never before closing punctuation such as `，` or `」`, and never after an
+ * opening bracket. Korean puts spaces between words, so it breaks at those.
+ * @internal
+ */
+function breaksBetween(before: number, after: number) {
+  if (before < 0x2e80 && after < 0x2e80) {
+    return false
+  }
+  return (
+    (isIdeographic(before) || isIdeographic(after)) &&
+    !among(CLOSING, after) &&
+    !among(OPENING, before)
+  )
+}
+
 function widthOf(text: string, ambiguousWidth: number = 1): NoThrow<number> {
   let width = 0
   let index = 0
@@ -138,8 +187,8 @@ function widthOf(text: string, ambiguousWidth: number = 1): NoThrow<number> {
 }
 
 /**
- * `text` in lines of at most `columns`, broken at spaces where it can and inside a word only when
- * the word is longer than a line. Its own line breaks start new lines, and a tab is a space. A
+ * `text` in lines of at most `columns`, broken at spaces and between Chinese or Japanese
+ * characters where it can, and inside a word only when the word is longer than a line. Its own line breaks start new lines, and a tab is a space. A
  * character wider than `columns` goes on a line by itself. Empty text has no lines; text made only
  * of line breaks keeps its empty lines.
  * @experimental
@@ -155,13 +204,16 @@ function wrap(text: string, columns: number, ambiguousWidth: number = 1) {
     let used = 0
     let breakAt = 0
     let breakUsed = 0
+    let previous = -1
     let index = 0
     while (index < paragraph.length) {
       const packed = scan(paragraph, index, ambiguousWidth)
       const end = clusterEnd(packed)
       const cluster = paragraph.slice(index, end)
+      const point = paragraph.codePointAt(index) ?? 0
       index = end
       if (isBreakingSpace(cluster)) {
+        previous = -1
         if (used + 1 > room) {
           lines.push(line)
           line = ""
@@ -175,6 +227,11 @@ function wrap(text: string, columns: number, ambiguousWidth: number = 1) {
         breakUsed = used
         continue
       }
+      if (previous >= 0 && line !== "" && breaksBetween(previous, point)) {
+        breakAt = line.length
+        breakUsed = used
+      }
+      previous = point
       const width = clusterWidth(packed)
       if (used + width > room && breakAt > 0) {
         lines.push(line.slice(0, breakAt).trimEnd())
@@ -221,6 +278,7 @@ function truncate(text: string, columns: number, ellipsis = "…", ambiguousWidt
 }
 
 export {
+  breaksBetween,
   clusterAt,
   clusterEnd,
   clusterWidth,
