@@ -43,6 +43,10 @@ const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/
 const QUOTE_LINE = /^ {0,3}> ?(.*)$/
 const ITEM = /^( {0,12})([-*+]|\d{1,9}[.)])(\s+(.*))?$/
 const TABLE_DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+const HTML_RAW = /^ {0,3}<(script|pre|style|textarea)(?:\s|>|$)/i
+const HTML_BLOCK =
+  /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i
+const HTML_COMPLETE = /^ {0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*?)?\s*\/?>\s*$/
 const BULLETS = ["•", "◦", "▪"]
 // Deeper quotes and list items are laid out as text: hostile input must not exhaust the stack.
 const MAX_NESTING = 16
@@ -84,6 +88,67 @@ function cellsOf(line: string) {
   }
   cells.push(cell.trim())
   return cells
+}
+
+/**
+ * How a line starts an HTML block, and what ends it: a closing marker, or `""` for a block the
+ * CommonMark rules end at a blank line.
+ */
+function htmlKind(line: string) {
+  const raw = HTML_RAW.exec(line)
+  if (raw) {
+    return { end: `</${(raw[1] ?? "").toLowerCase()}>`, insensitive: true, interrupt: true }
+  }
+  if (/^ {0,3}<!--/.test(line)) {
+    return { end: "-->", insensitive: false, interrupt: true }
+  }
+  if (/^ {0,3}<\?/.test(line)) {
+    return { end: "?>", insensitive: false, interrupt: true }
+  }
+  if (/^ {0,3}<!\[CDATA\[/.test(line)) {
+    return { end: "]]>", insensitive: false, interrupt: true }
+  }
+  if (/^ {0,3}<![A-Za-z]/.test(line)) {
+    return { end: ">", insensitive: false, interrupt: true }
+  }
+  if (HTML_BLOCK.test(line)) {
+    return { end: "", insensitive: false, interrupt: true }
+  }
+  if (HTML_COMPLETE.test(line)) {
+    // A complete tag on its own line starts a block, but cannot interrupt a paragraph.
+    return { end: "", insensitive: false, interrupt: false }
+  }
+  return null
+}
+
+/** The text of a run of HTML: its tags dropped, and each `<br>` a line break. */
+function plainHtml(source: string) {
+  let out = ""
+  let index = 0
+  while (index < source.length) {
+    if (source.startsWith("<!--", index)) {
+      const close = source.indexOf("-->", index + 4)
+      index = close < 0 ? source.length : close + 3
+      continue
+    }
+    const char = source[index] ?? ""
+    if (char !== "<") {
+      out += char
+      index++
+      continue
+    }
+    const close = source.indexOf(">", index + 1)
+    if (close < 0) {
+      out += char
+      index++
+      continue
+    }
+    if (/^\s*\/?\s*br(?:\s|\/|$)/i.test(source.slice(index + 1, close))) {
+      out += "\n"
+    }
+    index = close + 1
+  }
+  return out
 }
 
 function isAlphanumeric(char: string) {
@@ -197,12 +262,28 @@ function inline(source: string, flags: number, out: Piece[]) {
       }
     }
     if (char === "<") {
+      if (source.startsWith("<!--", index)) {
+        const close = source.indexOf("-->", index + 4)
+        if (close >= 0) {
+          index = close + 3
+          continue
+        }
+      }
       const end = source.indexOf(">", index + 1)
       const url = end > 0 ? source.slice(index + 1, end) : ""
       if (/^[a-z][a-z0-9+.-]*:[^\s<>]+$/i.test(url)) {
         flush()
         out.push({ text: url, flags: flags | LINK, url })
         index = end + 1
+        continue
+      }
+      const tag = /^<\/?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?\/?>/.exec(source.slice(index))
+      if (tag) {
+        if ((tag[1] ?? "").toLowerCase() === "br") {
+          flush()
+          out.push({ text: "\n", flags })
+        }
+        index += tag[0].length
         continue
       }
     }
@@ -302,39 +383,46 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
       used = 0
     }
     for (const piece of pieces) {
-      for (const word of piece.text.split(/(\s+)/)) {
-        if (!word) {
-          continue
-        }
-        if (/^\s+$/.test(word)) {
-          // A space where a row ends is dropped, and none starts a row.
-          if (used > 0 && used + 1 <= room) {
-            add(" ", piece.flags, piece.url)
-            used += 1
-          }
-          continue
-        }
-        const width = widthOf(word)
-        if (used + width > room && used > 0) {
+      // A line break in the text, from an inline <br>, starts a row of its own.
+      const segments = piece.text.split("\n")
+      for (let segment = 0; segment < segments.length; segment++) {
+        if (segment > 0) {
           next()
         }
-        if (width <= room) {
-          add(word, piece.flags, piece.url)
-          used += width
-          continue
-        }
-        // Wider than a row: broken between its characters.
-        let at = 0
-        while (at < word.length) {
-          const packed = clusterAt(word, at)
-          const end = clusterEnd(packed)
-          const cluster = clusterWidth(packed)
-          if (used + cluster > room && used > 0) {
+        for (const word of (segments[segment] ?? "").split(/(\s+)/)) {
+          if (!word) {
+            continue
+          }
+          if (/^\s+$/.test(word)) {
+            // A space where a row ends is dropped, and none starts a row.
+            if (used > 0 && used + 1 <= room) {
+              add(" ", piece.flags, piece.url)
+              used += 1
+            }
+            continue
+          }
+          const width = widthOf(word)
+          if (used + width > room && used > 0) {
             next()
           }
-          add(word.slice(at, end), piece.flags, piece.url)
-          used += cluster
-          at = end
+          if (width <= room) {
+            add(word, piece.flags, piece.url)
+            used += width
+            continue
+          }
+          // Wider than a row: broken between its characters.
+          let at = 0
+          while (at < word.length) {
+            const packed = clusterAt(word, at)
+            const end = clusterEnd(packed)
+            const cluster = clusterWidth(packed)
+            if (used + cluster > room && used > 0) {
+              next()
+            }
+            add(word.slice(at, end), piece.flags, piece.url)
+            used += cluster
+            at = end
+          }
         }
       }
     }
@@ -475,6 +563,32 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
         )
         continue
       }
+      const html = htmlKind(line)
+      if (html) {
+        gap()
+        let htmlText = line
+        index++
+        const ends = () =>
+          html.insensitive ? htmlText.toLowerCase().includes(html.end) : htmlText.includes(html.end)
+        if (html.end) {
+          while (!ends() && index < source.length) {
+            htmlText += ` ${source[index] ?? ""}`
+            index++
+          }
+        } else {
+          while (index < source.length && (source[index] ?? "").trim()) {
+            htmlText += ` ${source[index] ?? ""}`
+            index++
+          }
+        }
+        const plain = plainHtml(htmlText).trim()
+        if (plain) {
+          const pieces: Piece[] = []
+          inline(plain, 0, pieces)
+          append(out, flow(pieces, columns))
+        }
+        continue
+      }
       const heading = HEADING_LINE.exec(line)
       if (heading) {
         gap()
@@ -593,7 +707,8 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
           HEADING_LINE.test(next) ||
           QUOTE_LINE.test(next) ||
           RULE.test(next) ||
-          ITEM.test(next)
+          ITEM.test(next) ||
+          htmlKind(next)?.interrupt === true
         ) {
           break
         }
