@@ -114,9 +114,9 @@ runApp({
 | Component       | Parts                     | What it does                              |
 | --------------- | ------------------------- | ----------------------------------------- |
 | `Listbox`       | `Root`, `Content`, `Item` | Picks one item.                           |
-| `CheckboxGroup` | `Root`, `Content`         | Checks any number of items.               |
-| `Tabs`          | `Root`, `List`            | Opens one tab at a time.                  |
-| `Table`         | `Root`, `Content`         | Shows rows and columns and picks a row.   |
+| `CheckboxGroup` | `Root`, `Content`, `Item` | Checks any number of items.               |
+| `Tabs`          | `Root`, `List`, `Item`    | Opens one tab at a time.                  |
+| `Table`         | `Root`, `Content`, `Item` | Shows rows and columns and picks a row.   |
 | `Input`         | `Root`, `Field`           | One line of text, edited like a shell.    |
 | `Textarea`      | `Root`, `Field`           | Wrapped text with a cursor.               |
 | `Dialog`        | `Root`, `Content`         | A box over everything else, traps keys.   |

@@ -17,24 +17,24 @@ Every component is drawn from your state on every frame. A component that is lef
 
 A component is a `Root` plus one or more parts. Draw the root with the frame, its props, and a body that draws the parts, for example `Listbox.Root(frame, { id: "fruits", items }, (root) => Listbox.Content(root, list))`. A part takes its parent, a rect, and an optional body and item. A part with a body draws that instead of its own content. The `id` tells two instances of the same component apart and keeps each one's state between frames.
 
-| Component       | Parts                     | What it does                                                                                                   |
-| --------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Listbox`       | `Root`, `Content`, `Item` | Picks one item or several. Up and Down, Home and End, the page keys, and typeahead move; Enter or Space picks. |
-| `CheckboxGroup` | `Root`, `Content`         | Checks any number of items. Space checks or unchecks; Enter submits.                                           |
-| `Button`        | `Root`, `Content`         | An action. Enter or Space, or a click, calls `onPress`.                                                        |
-| `RadioGroup`    | `Root`, `Content`         | One choice among several. The arrows move and choose.                                                          |
-| `Switch`        | `Root`, `Content`         | One setting that is on or off. Space or Enter toggles it.                                                      |
-| `Slider`        | `Root`, `Content`         | A number in a range. The arrows step, Home and End jump, a click sets it.                                      |
-| `Select`        | `Root`, `Content`         | One item from a list, opened below the field when focused.                                                     |
-| `Tabs`          | `Root`, `List`            | Opens one tab at a time. Left and Right move.                                                                  |
-| `Table`         | `Root`, `Content`         | Shows rows and columns and picks one row or several. Header row is drawn by `Content`.                         |
-| `Tree`          | `Root`, `Content`, `Item` | Picks one node from nested nodes. Right and Left expand and collapse; the keys follow visible rows.            |
-| `Input`         | `Root`, `Field`           | One line of text, edited like a shell.                                                                         |
-| `Textarea`      | `Root`, `Field`           | Wrapped text with a cursor. Enter starts a new line unless `onSubmit` is given.                                |
-| `Dialog`        | `Root`, `Content`         | A box over everything else. While open, keys and focus stay inside it.                                         |
-| `ScrollArea`    | `Root`, `Viewport`        | Content taller than its view, with a scroll bar.                                                               |
+| Component       | Parts                      | What it does                                                                                                   |
+| --------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Listbox`       | `Root`, `Content`, `Item`  | Picks one item or several. Up and Down, Home and End, the page keys, and typeahead move; Enter or Space picks. |
+| `CheckboxGroup` | `Root`, `Content`, `Item`  | Checks any number of items. Space checks or unchecks; Enter submits.                                           |
+| `Button`        | `Root`, `Content`          | An action. Enter or Space, or a click, calls `onPress`.                                                        |
+| `RadioGroup`    | `Root`, `Content`, `Item`  | One choice among several. The arrows move and choose.                                                          |
+| `Switch`        | `Root`, `Content`          | One setting that is on or off. Space or Enter toggles it.                                                      |
+| `Slider`        | `Root`, `Content`, `Track` | A number in a range. The arrows step, Home and End jump, a click sets it.                                      |
+| `Select`        | `Root`, `Content`, `Item`  | One item from a list, opened below the field when focused.                                                     |
+| `Tabs`          | `Root`, `List`, `Item`     | Opens one tab at a time. Left and Right move.                                                                  |
+| `Table`         | `Root`, `Content`, `Item`  | Shows rows and columns and picks one row or several. Header row is drawn by `Content`.                         |
+| `Tree`          | `Root`, `Content`, `Item`  | Picks one node from nested nodes. Right and Left expand and collapse; the keys follow visible rows.            |
+| `Input`         | `Root`, `Field`            | One line of text, edited like a shell.                                                                         |
+| `Textarea`      | `Root`, `Field`            | Wrapped text with a cursor. Enter starts a new line unless `onSubmit` is given.                                |
+| `Dialog`        | `Root`, `Content`          | A box over everything else. While open, keys and focus stay inside it.                                         |
+| `ScrollArea`    | `Root`, `Viewport`         | Content taller than its view, with a scroll bar.                                                               |
 
-`Listbox.Content` scrolls to the highlight and draws `items` when it is given no body. `ScrollArea.Viewport` draws `lines`, or tells a body how many rows are in view with `total`. `Dialog.Content` draws a border and traps the keys. Every component also takes `theme` and `style` for that instance; see [Per-instance styles](#per-instance-styles).
+`Listbox.Content` scrolls to the highlight and draws `items` when it is given no body. A body draws the items itself, anywhere in the rect: each `Item` it draws keeps its click, and gets the style the component would have drawn it in as `item.style`. The same holds for the `Item` of a `CheckboxGroup`, `RadioGroup`, `Select`, `Tabs`, `Table`, and `Tree`, and for a `Slider`'s `Track`; see [Customizing components](/docs/guides/customizing). `ScrollArea.Viewport` draws `lines`, or tells a body how many rows are in view with `total`. `Dialog.Content` draws a border and traps the keys. Every component also takes `theme` and `style` for that instance; see [Per-instance styles](#per-instance-styles).
 
 Roots also take the focus props: `autoFocus` asks for the focus when nothing else does, `tabIndex` sets the place in Tab order, `disabled` takes the component out of Tab order, and `onFocus(details)` and `onBlur(details)` hear each change once. The app moves the focus with `app.focus(id)`, where `id` is a component's `id` or one of its part ids, and reads it with `app.focused()`. Tab visits parts with a `tabIndex` first, lowest first, then the rest in draw order. A part built with `definePrimitive` can accept Tab itself with the `acceptsTab` slot option.
 

@@ -236,6 +236,26 @@ function createSelect() {
       },
     }),
     slots: (slot, Root) => {
+      const Item = slot("item", {
+        style: (item) => {
+          const theme = item.theme
+          const chosen = item.api.value() === item.value ? theme.selected : NONE
+          return item.api.current() === item.value && item.focusWithin
+            ? mergeStyles(chosen, theme.highlight)
+            : chosen
+        },
+        press: (item, key) => {
+          if (item.props.disabled !== true) {
+            item.api.select(item.value, key)
+          }
+        },
+        draw: (item) => {
+          const { selected } = item.glyphs
+          const mark = item.api.value() === item.value ? selected : " ".repeat(widthOf(selected))
+          const line = truncate(mark + " ".repeat(item.spacing.gap) + item.label, item.rect.columns)
+          text(item.frame, item.rect.x, item.rect.y, line, item.style, item.rect)
+        },
+      })
       const live = slot("content", {
         focusable: true,
         keys: (key, part) => part.api.navigate(key),
@@ -252,15 +272,7 @@ function createSelect() {
             }
             return true
           }
-          if (!part.state.open.get()) {
-            return false
-          }
-          const item = part.api.items()[part.state.offset + mouse.y - part.rect.y - 1]
-          if (!item) {
-            return false
-          }
-          part.api.select(item.value, key)
-          return true
+          return false
         },
         draw: (part) => drawSelect(part),
       })
@@ -300,24 +312,15 @@ function createSelect() {
         const offset = scrollIntoView(part.state.offset, index, rows, items.length)
         part.state.offset = offset
         for (let row = 0; row < rows && offset + row < items.length; row++) {
-          const item = items[offset + row]
-          if (!item) {
-            continue
-          }
-          const selected = item.value === chosen
-          const current = item.value === at
-          const selectedStyle = selected ? theme.selected : NONE
-          const highlighted =
-            current && part.focused ? mergeStyles(selectedStyle, theme.highlight) : selectedStyle
-          const itemStyle = part.props.style
-            ? instanceStyle(highlighted, part.props.style)
-            : highlighted
-          const mark = selected ? part.glyphs.selected : " ".repeat(widthOf(part.glyphs.selected))
-          const rowLine = truncate(mark + gap + (item.label || item.value), columns)
-          text(part.frame, part.rect.x, part.rect.y + 1 + row, rowLine, itemStyle, part.rect)
+          Item(
+            part,
+            { x: part.rect.x, y: part.rect.y + 1 + row, columns, rows: 1 },
+            null,
+            items[offset + row],
+          )
         }
       }
-      return { Root, Content: skippable(live, off) }
+      return { Root, Content: skippable(live, off), Item }
     },
   })
 }
@@ -342,6 +345,9 @@ const Select: SelectComponent = {
   },
   Content(...args: Parameters<SelectComponent["Content"]>) {
     return selectComponent().Content(...args)
+  },
+  Item(...args: Parameters<SelectComponent["Item"]>) {
+    return selectComponent().Item(...args)
   },
 }
 

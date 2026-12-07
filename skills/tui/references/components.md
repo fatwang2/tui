@@ -34,7 +34,7 @@ Checks any number of items.
 | `loop`                              | Whether moving past either end goes around. True unless set.                                               |
 | `onSubmit(values, key)`             | Enter, typed on its own; `key` is null when the program or an agent submits. Without it, Enter checks too. |
 
-Parts: `Root`, `Content`. Space checks or unchecks the highlighted item.
+Parts: `Root`, `Content`, `Item`. Space checks or unchecks the highlighted item, and a click on an `Item` does too.
 
 ## Tabs
 
@@ -47,7 +47,7 @@ A row of tabs, one open at a time.
 | `onValueChange(value, details)` | Reasons: `list-navigation`, `item-press` (a click), or `imperative`. |
 | `loop`                          | Whether Left and Right wrap. True unless set.                        |
 
-Parts: `Root`, `List`. Left and Right open the tab beside it, Home and End the first and last. The view draws what `root.api.value()` says is open.
+Parts: `Root`, `List`, `Item`. A click on an `Item` opens its tab. Left and Right open the tab beside it, Home and End the first and last. The view draws what `root.api.value()` says is open.
 
 ## Table
 
@@ -63,7 +63,7 @@ Rows and columns, with the highlighted row picked.
 | `onHighlight(value, details)`       | Reasons: `list-navigation` or `imperative`.                            |
 | `loop`                              | Whether moving past either end goes around. True unless set.           |
 
-Parts: `Root`, `Content`. `Content` draws the header row, then the rows and columns.
+Parts: `Root`, `Content`, `Item`. `Content` draws the header row, then each row as an `Item`; a click on one picks it.
 
 ## Input
 
