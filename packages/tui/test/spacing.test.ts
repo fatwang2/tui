@@ -71,12 +71,12 @@ test("components keep their spacing when they're given none", () => {
   const app = createTestApp({ columns: 16, rows: 15, view: (frame) => kit(frame) })
   assert.deepEqual(app.screen(), [
     "[ Go ]",
-    "[ ] Wrap",
+    "○── Wrap",
     "◉ A",
     "○ B",
     "◼ A",
     "◻ B",
-    "A ▸",
+    "A ▾",
     "Vol ━━━●─── 50",
     "▾ src",
     "    app",
@@ -97,12 +97,12 @@ test("an app's spacing moves every component's parts", () => {
   })
   assert.deepEqual(app.screen(), [
     "[  Go  ]",
-    "[ ]  Wrap",
+    "○──  Wrap",
     "◉  A",
     "○  B",
     "◼  A",
     "◻  B",
-    "A  ▸",
+    "A  ▾",
     "Vol  ━━●──  50",
     "▾  src",
     "       app",
@@ -123,12 +123,12 @@ test("an instance's spacing goes over the app's, and no spacing at all draws tig
   })
   assert.deepEqual(app.screen(), [
     "[Go]",
-    "[ ]Wrap",
+    "○──Wrap",
     "◉A",
     "○B",
     "◼A",
     "◻B",
-    "A▸",
+    "A▾",
     "Vol━━━━●────50",
     "▾src",
     "  app",
