@@ -34,3 +34,15 @@ test("a complete tag on its own line does not interrupt a paragraph", () => {
   assert.deepEqual(laid("text\n<span>\nmore"), ["text more"])
   assert.deepEqual(laid("text\n<div>x</div>"), ["text", "", "x"])
 })
+
+test("quoted angle brackets stay inside the tag and literal comparisons stay visible", () => {
+  assert.deepEqual(laid('<a title="a>b">link</a>'), ["link"])
+  assert.deepEqual(laid("<div>a < b > c</div>"), ["a < b > c"])
+  assert.deepEqual(laid("x < y > z"), ["x < y > z"])
+})
+
+test("an HTML block keeps its Markdown characters literally", () => {
+  assert.deepEqual(laid("<div>Use *this* and [a](https://x)</div>"), [
+    "Use *this* and [a](https://x)",
+  ])
+})

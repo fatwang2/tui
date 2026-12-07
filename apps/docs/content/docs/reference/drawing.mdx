@@ -141,7 +141,7 @@ console.log(app.screen().join("\n"))
 
 ## Markdown
 
-`createMarkdown(styles, theme?)` lays out Markdown as rows of styled text that fit a width. It reads paragraphs, headings, lists and task lists, quotes, code blocks, tables, rules, and inline code, strong, emphasis, strikethrough, and links. Each source is laid out once for each width it is drawn at. Raw HTML shows its text: tags are dropped, a `<br>` starts a new row, and an HTML block is laid out like a paragraph, following CommonMark's HTML block and inline HTML rules.
+`createMarkdown(styles, theme?)` lays out Markdown as rows of styled text that fit a width. It reads paragraphs, headings, lists and task lists, quotes, code blocks, tables, rules, and inline code, strong, emphasis, strikethrough, and links. Each source is laid out once for each width it is drawn at. Raw HTML shows its text: tags are dropped, a `<br>` starts a new row, and an HTML block is laid out literally, not parsed as Markdown, following CommonMark's HTML block and inline HTML rules. A quoted `>` stays inside a tag, and a literal comparison like `a < b > c` stays visible.
 
 `markdown.lines(source, columns)` returns the rows for a source at a width. `drawLines(frame, rect, lines, offset?)` draws them, from row `offset`.
 

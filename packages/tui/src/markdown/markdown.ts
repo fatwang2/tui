@@ -121,6 +121,32 @@ function htmlKind(line: string) {
   return null
 }
 
+/**
+ * The index of the `>` that closes the tag starting at `index`, or -1. A `>` inside quotes is
+ * part of an attribute value, not the end of the tag.
+ */
+function tagClose(source: string, index: number) {
+  let quote = ""
+  for (let at = index + 1; at < source.length; at++) {
+    const char = source[at] ?? ""
+    if (quote) {
+      if (char === quote) {
+        quote = ""
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === ">") {
+      return at
+    }
+  }
+  return -1
+}
+
+/** Whether a tag's inside starts with a tag name, a declaration, or a processing instruction. */
+function isTag(inner: string) {
+  return /^\/?[A-Za-z]/.test(inner) || inner.startsWith("!") || inner.startsWith("?")
+}
+
 /** The text of a run of HTML: its tags dropped, and each `<br>` a line break. */
 function plainHtml(source: string) {
   let out = ""
@@ -137,13 +163,19 @@ function plainHtml(source: string) {
       index++
       continue
     }
-    const close = source.indexOf(">", index + 1)
+    const close = tagClose(source, index)
     if (close < 0) {
       out += char
       index++
       continue
     }
-    if (/^\s*\/?\s*br(?:\s|\/|$)/i.test(source.slice(index + 1, close))) {
+    const inner = source.slice(index + 1, close)
+    if (!isTag(inner)) {
+      out += char
+      index++
+      continue
+    }
+    if (/^\s*\/?\s*br(?:\s|\/|$)/i.test(inner)) {
       out += "\n"
     }
     index = close + 1
@@ -269,22 +301,24 @@ function inline(source: string, flags: number, out: Piece[]) {
           continue
         }
       }
-      const end = source.indexOf(">", index + 1)
-      const url = end > 0 ? source.slice(index + 1, end) : ""
-      if (/^[a-z][a-z0-9+.-]*:[^\s<>]+$/i.test(url)) {
-        flush()
-        out.push({ text: url, flags: flags | LINK, url })
-        index = end + 1
-        continue
-      }
-      const tag = /^<\/?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?\/?>/.exec(source.slice(index))
-      if (tag) {
-        if ((tag[1] ?? "").toLowerCase() === "br") {
+      const end = tagClose(source, index)
+      if (end >= 0) {
+        const inner = source.slice(index + 1, end)
+        const url = inner
+        if (/^[a-z][a-z0-9+.-]*:[^\s<>]+$/i.test(url)) {
           flush()
-          out.push({ text: "\n", flags })
+          out.push({ text: url, flags: flags | LINK, url })
+          index = end + 1
+          continue
         }
-        index += tag[0].length
-        continue
+        if (isTag(inner)) {
+          if (/^\s*\/?\s*br(?:\s|\/|$)/i.test(inner)) {
+            flush()
+            out.push({ text: "\n", flags })
+          }
+          index = end + 1
+          continue
+        }
       }
     }
     plain += char
@@ -583,9 +617,8 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
         }
         const plain = plainHtml(htmlText).trim()
         if (plain) {
-          const pieces: Piece[] = []
-          inline(plain, 0, pieces)
-          append(out, flow(pieces, columns))
+          // An HTML block is raw: its text is not Markdown, so it is laid out as it is.
+          append(out, flow([{ text: plain, flags: 0 }], columns))
         }
         continue
       }
