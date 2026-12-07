@@ -164,7 +164,7 @@ function createInput() {
           field.state.cursor = cursor
           const placeholder = field.props.placeholder ?? ""
           if (!value && placeholder) {
-            const muted = field.theme.muted
+            const muted = field.props.disabled === true ? field.theme.disabled : field.theme.muted
             text(
               field.frame,
               x,

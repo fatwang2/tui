@@ -552,6 +552,53 @@ test("a disabled component draws with the disabled role", () => {
   }
 })
 
+test("every cell of a disabled slider, and a disabled field's placeholder, is the disabled role", () => {
+  const marked: Theme = { ...defaultTheme, muted: { fg: 3 }, disabled: { fg: 5 } }
+  const app = createTestApp({
+    columns: 30,
+    rows: 4,
+    theme: marked,
+    view: (frame) => {
+      Slider.Root(
+        frame,
+        { id: "slider", label: "Volume", defaultValue: 50, disabled: true },
+        (root) => Slider.Content(root, at(0)),
+      )
+      Input.Root(frame, { id: "input", placeholder: "Name", disabled: true }, (root) =>
+        Input.Field(root, at(1)),
+      )
+      Textarea.Root(frame, { id: "area", placeholder: "Notes", disabled: true }, (root) =>
+        Textarea.Field(root, at(2, 2)),
+      )
+    },
+  })
+  const [slider = "", input = "", area = ""] = app.screen()
+  assert.ok(slider.startsWith("Volume"), slider)
+  assert.equal(input, "Name")
+  assert.equal(area, "Notes")
+  for (let x = 0; x < 30; x++) {
+    if (app.cell(x, 0).text !== " ") {
+      assert.equal(app.cell(x, 0).fg, 5, `slider column ${x}`)
+    }
+  }
+  assert.equal(app.cell(0, 1).fg, 5, "input placeholder")
+  assert.equal(app.cell(0, 2).fg, 5, "textarea placeholder")
+  // Not disabled, the label, the rest of the track and a placeholder are muted.
+  const live = createTestApp({
+    columns: 30,
+    rows: 2,
+    theme: marked,
+    view: (frame) => {
+      Slider.Root(frame, { id: "slider", label: "Volume", defaultValue: 50 }, (root) =>
+        Slider.Content(root, at(0)),
+      )
+      Input.Root(frame, { id: "input", placeholder: "Name" }, (root) => Input.Field(root, at(1)))
+    },
+  })
+  assert.equal(live.cell(0, 0).fg, 3)
+  assert.equal(live.cell(0, 1).fg, 3)
+})
+
 test("a dialog's border and a scroll bar are drawn on the instance's style", () => {
   const app = createTestApp({
     columns: 20,
