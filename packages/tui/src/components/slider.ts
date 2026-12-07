@@ -157,6 +157,14 @@ function createSlider() {
     }),
     slots: (slot, Root) => {
       const Track = slot("track", {
+        // The knob's style, and the one a body draws with: the highlight is on it with the focus.
+        style: (track) => {
+          const theme = track.theme
+          if (track.props.disabled === true) {
+            return theme.disabled
+          }
+          return track.focusWithin ? mergeStyles(theme.primary, theme.highlight) : theme.primary
+        },
         mouse: (key, track) => {
           const mouse = key.mouse
           const drags = mouse?.action === "press" || mouse?.action === "drag"
@@ -183,13 +191,6 @@ function createSlider() {
           const fraction = max > min ? (value - min) / (max - min) : 0
           const knob = Math.min(width - 1, Math.max(0, Math.round(fraction * (width - 1))))
           const filledStyle = styleOf(disabled ? theme.disabled : theme.primary)
-          const knobStyle = styleOf(
-            disabled
-              ? theme.disabled
-              : track.focusWithin
-                ? mergeStyles(theme.primary, theme.highlight)
-                : theme.primary,
-          )
           let at = x
           if (knob > 0) {
             at = text(
@@ -201,13 +202,13 @@ function createSlider() {
               track.rect,
             )
           }
-          at = text(track.frame, at, y, track.glyphs.sliderKnob, knobStyle, track.rect)
+          at = text(track.frame, at, y, track.glyphs.sliderKnob, track.style, track.rect)
           text(
             track.frame,
             at,
             y,
             track.glyphs.sliderEmpty.repeat(Math.max(0, width - knob - 1)),
-            styleOf(theme.muted),
+            styleOf(disabled ? theme.disabled : theme.muted),
             track.rect,
           )
         },
@@ -233,8 +234,11 @@ function createSlider() {
         const columns = Math.max(0, part.rect.columns)
         const labelWidth = Math.min(widthOf(label), columns)
         const valueWidth = Math.min(widthOf(valueText), Math.max(0, columns - labelWidth))
-        text(part.frame, x, y, label, styleOf(theme.muted), part.rect)
-        Track(part, { x: x + labelWidth, y, columns: columns - labelWidth - valueWidth, rows: 1 })
+        text(part.frame, x, y, label, styleOf(disabled ? theme.disabled : theme.muted), part.rect)
+        // In a rect with no rows there is no track to draw or to click.
+        if (part.rect.rows > 0) {
+          Track(part, { x: x + labelWidth, y, columns: columns - labelWidth - valueWidth, rows: 1 })
+        }
         const valueStyle = styleOf(
           disabled ? theme.disabled : part.focused ? mergeStyles(NONE, theme.highlight) : NONE,
         )
