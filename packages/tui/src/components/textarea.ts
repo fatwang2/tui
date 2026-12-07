@@ -16,6 +16,7 @@ import {
   clusterEnd,
   clusterWidth,
   isBreakingSpace,
+  pointBefore,
   widthOf,
 } from "../text/text.ts"
 
@@ -73,7 +74,7 @@ function layout(value: string, columns: number) {
       if (!space && at > rowStart && previous >= 0 && breaksBetween(previous, point)) {
         breakAt = at
       }
-      previous = space ? -1 : point
+      previous = space ? -1 : pointBefore(value, end)
       if (used + width > room && !space && at > rowStart) {
         const cut = breakAt > rowStart ? breakAt : at
         rows.push({ start: rowStart, end: cut })

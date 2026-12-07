@@ -8,6 +8,7 @@ import {
   clusterEnd,
   clusterWidth,
   isBreakingSpace,
+  pointBefore,
   widthOf,
 } from "../text/text.ts"
 
@@ -360,8 +361,8 @@ function createMarkdown(styles: Styles, theme: Theme = defaultTheme) {
             place(word.slice(start, at), piece.flags, piece.url)
             start = at
           }
-          previous = point
           at = clusterEnd(clusterAt(word, at))
+          previous = pointBefore(word, at)
         }
         place(word.slice(start), piece.flags, piece.url)
       }

@@ -126,12 +126,33 @@ function isBreakingSpace(char: string) {
   return char === " " || char === "\t" || char === "\n" || char === "\r"
 }
 
-/** Characters a line may not start with: closing brackets and quotes, and punctuation that ends a phrase. */
+/**
+ * Characters a line may not start with: closing brackets and quotes, punctuation that ends a
+ * phrase, and the small kana, long vowel and sound marks that belong to the character before.
+ */
 const CLOSING =
-  "!),.:;?]}%、。，．：；！？）］｝」』】〉》〕〗〙〛〞〟”’…‥・ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ｡｣､"
+  "!),.:;?]}%、。，．：；！？）］｝」』】〉》〕〗〙〛〞〟”’…‥・ー々ゝゞヽヾ゛゜ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ｡｣､･ｧｨｩｪｫｬｭｮｯｰﾞﾟ"
 
 /** Characters a line may not end with: opening brackets and quotes. */
 const OPENING = "([{‘“（［｛「『【〈《〔〖〘〚〝｢"
+
+/** A no-break space, narrow no-break space, word joiner or zero-width no-break space: text it joins stays together. */
+function isJoiner(codePoint: number) {
+  return codePoint === 0xa0 || codePoint === 0x202f || codePoint === 0x2060 || codePoint === 0xfeff
+}
+
+/**
+ * The code point that ends at `end`: the last of a cluster, so a word joiner or no-break space
+ * that joined the cluster still counts.
+ * @internal
+ */
+function pointBefore(text: string, end: number) {
+  const low = text.charCodeAt(end - 1)
+  if (low >= 0xdc00 && low <= 0xdfff && end >= 2) {
+    return text.codePointAt(end - 2) ?? low
+  }
+  return low
+}
 
 function among(set: string, codePoint: number) {
   // Ideographs, Hangul and most other wide characters are in neither set.
@@ -166,6 +187,9 @@ function isIdeographic(codePoint: number) {
  */
 function breaksBetween(before: number, after: number) {
   if (before < 0x2e80 && after < 0x2e80) {
+    return false
+  }
+  if (isJoiner(before) || isJoiner(after)) {
     return false
   }
   return (
@@ -231,7 +255,7 @@ function wrap(text: string, columns: number, ambiguousWidth: number = 1) {
         breakAt = line.length
         breakUsed = used
       }
-      previous = point
+      previous = pointBefore(paragraph, end)
       const width = clusterWidth(packed)
       if (used + width > room && breakAt > 0) {
         lines.push(line.slice(0, breakAt).trimEnd())
@@ -279,6 +303,7 @@ function truncate(text: string, columns: number, ellipsis = "…", ambiguousWidt
 
 export {
   breaksBetween,
+  pointBefore,
   clusterAt,
   clusterEnd,
   clusterWidth,

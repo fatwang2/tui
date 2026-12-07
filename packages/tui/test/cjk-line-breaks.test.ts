@@ -35,6 +35,18 @@ test("wrap breaks between Japanese characters but keeps small kana and the long 
   assert.deepEqual(wrap("ちょっとコーヒー", 6), ["ちょっ", "とコー", "ヒー"])
 })
 
+test("wrap keeps half-width small kana, the long vowel and sound marks with the character before", () => {
+  assert.deepEqual(wrap("ﾃｽﾄｯｰ", 3), ["ﾃｽ", "ﾄｯｰ"])
+  assert.deepEqual(wrap("ｱｲｳｴｫｶｰﾞ", 4), ["ｱｲｳ", "ｴｫ", "ｶｰﾞ"])
+})
+
+test("a no-break space or word joiner keeps Chinese text together", () => {
+  assert.deepEqual(wrap("一二三\u00a0四五", 6), ["一二", "三\u00a0四", "五"])
+  assert.deepEqual(wrap("一二三\u2060四五", 6), ["一二", "三\u2060四五"])
+  assert.deepEqual(laid("一二三\u00a0四五", 6), ["一二", "三\u00a0四", "五"])
+  assert.deepEqual(laid("一二三\u2060四五", 6), ["一二", "三\u2060四五"])
+})
+
 test("wrap keeps Latin words and Korean words whole", () => {
   assert.deepEqual(wrap("hello world", 8), ["hello", "world"])
   assert.deepEqual(wrap("안녕하세요 여러분", 10), ["안녕하세요", "여러분"])
