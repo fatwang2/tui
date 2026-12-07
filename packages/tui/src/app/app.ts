@@ -17,6 +17,7 @@ import {
   createKeyReader,
   type Key,
   type KeyName,
+  type KeyReaderOptions,
   matchesShortcut,
   type Mouse,
   type MouseAction,
@@ -24,12 +25,15 @@ import {
 import type { Rect } from "../cells/cells.ts"
 import {
   bindTerminal,
+  type PixelSize,
   plainOutput,
+  type SignalName,
   type TerminalInput,
   type TerminalOutput,
 } from "../terminal/terminal.ts"
 import type { AgentApp } from "../agent/agent.ts"
-import { createFrame, type Frame } from "./frame.ts"
+import { takeControlledChange } from "../primitive/primitive.ts"
+import { createFrame, type Focusable, type Frame } from "./frame.ts"
 import { defaultTheme, type Theme } from "./theme.ts"
 
 /**
@@ -77,16 +81,36 @@ interface AppOptions {
   heldKeys?: boolean
   /**
    * Takes the mouse, on the alternate screen: a click focuses the part under it and presses an
-   * item, the wheel moves the part under it as the arrow keys do, and `frame.pointer` follows it.
-   * What no part takes goes to `keys`, as a `mouse` key. The terminal's own selection then needs
-   * Shift held, in most terminals.
+   * item, and `frame.pointer` follows it. The wheel scrolls the nearest scrollable part under it
+   * (a `ScrollArea`, `Listbox`, `Table` or `Tree`), without moving the focus or the selection, and
+   * bubbles to the scrollable part around it when it's at an end. What no part takes goes to
+   * `keys`, as a `mouse` key. The terminal's own selection then needs Shift held, in most
+   * terminals.
    */
   mouse?: boolean
+  /**
+   * Rows a wheel report scrolls a view: 3 unless set. A `ScrollArea`'s own `wheelRows` takes
+   * precedence.
+   */
+  wheelRows?: number
+  /**
+   * Turns the wheel into the arrow keys for every part, as earlier versions did: over a `Listbox`
+   * it moves the highlight. Parts can also opt in with their own `wheelAsArrows`. False unless
+   * set.
+   */
+  wheelAsArrows?: boolean
   /**
    * Lets AI agents use the app, from `agentServer` in `tui/agent`: only apps that import it carry
    * the code.
    */
   agent?: AppAgent
+  /**
+   * Runs when SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the app, after the terminal is put back.
+   * Its promise is awaited, up to two seconds, before the process exits with the signal's code,
+   * so async cleanup can finish when a multiplexer pane closes the app. Errors are ignored and
+   * the app exits anyway.
+   */
+  onSignal?: (signal: SignalName) => void | Promise<void>
 }
 
 // How long a key counts as held after its last press, in a terminal that never says it's let go:
@@ -128,8 +152,46 @@ function arrowKey(name: KeyName): Key {
   }
 }
 
+/** Whether a key is a wheel report: one of the mouse's scroll actions. */
+function wheeled(item: Key) {
+  return item.mouse !== undefined && item.mouse.action.startsWith("scroll-")
+}
+
+/**
+ * Whether a key only moves a cursor, a selection, or a viewport: a run of them in one read can
+ * draw once, at its end. A key that types or acts draws before the next one.
+ */
+function navigation(item: Key) {
+  if (item.mouse) {
+    return wheeled(item)
+  }
+  return (
+    item.name === "up" ||
+    item.name === "down" ||
+    item.name === "left" ||
+    item.name === "right" ||
+    item.name === "home" ||
+    item.name === "end" ||
+    item.name === "pageup" ||
+    item.name === "pagedown"
+  )
+}
+
+// What took a key. A component part's state can wait for the batch draw; the app and its traps
+// can change which parts are drawn, so the key after one needs a frame that shows the change.
+const UNHANDLED = 0
+const COMPONENT = 1
+const APP = 2
+
 function inside(rect: Rect, x: number, y: number) {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.columns && y < rect.y + rect.rows
+}
+
+/** `value` as a count of rows, or `fallback` when it isn't one. */
+function positive(value: number | undefined, fallback: number) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : fallback
 }
 
 function sameBytes(first: Uint8Array, second: Uint8Array) {
@@ -148,6 +210,8 @@ function sameBytes(first: Uint8Array, second: Uint8Array) {
 const ANIMATION_INTERVAL = 1000 / 60
 // Frames kept to measure `fps`: enough for 240 a second.
 const FPS_WINDOW = 240
+// How many focus callbacks one redirect chain may add before a step rolls back.
+const FOCUS_HOPS = 8
 
 /**
  * The loop every app runs: draw, route keys to the focused part, draw again. Tab and Shift+Tab
@@ -175,11 +239,265 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.animating = true
   }
 
+  frame.focus = focus
+  frame.focusComponent = focusComponent
+  frame.beginFocusTransaction = beginFocusTransaction
+  frame.endFocusTransaction = endFocusTransaction
+
   function draw() {
     const now = clock()
     frame.delta = frame.generation ? Math.max(0, now - frame.time) : 0
     frame.time = now
     compose()
+    // The props a controlled change made are the frame's now.
+    takeControlledChange()
+  }
+
+  // Why the focus last moved, for the next `onFocus` and `onBlur`.
+  let focusReason = "auto"
+  // Whether focus callbacks wait for `flushFocus`: an agent's focus step holds them until it
+  // knows the receiver.
+  let focusHeld = false
+  // The part whose `onFocus` last heard about it, kept for its `onBlur` after it goes.
+  let focusHeard: Focusable | null = null
+  // The focus saved by each open trap, outermost first.
+  const focusStack: string[] = []
+  // The traps drawn in the frame before.
+  let openTraps: string[] = []
+
+  interface FocusEvent {
+    /** The part that takes the focus, or null when the focus goes. */
+    part: Focusable | null
+    root: string
+    /** Why the focus changed: `tab`, `shift-tab`, `click`, `restore`, `auto`... */
+    reason: string
+    /** How many callback redirects led here from the step's own focus change. */
+    chain: number
+  }
+
+  interface FocusTransaction {
+    focused: string
+    heard: string
+    openTraps: string[]
+    focusStack: string[]
+    /** The focus callbacks the step would have delivered, in order. */
+    queue: FocusEvent[]
+    /** The focused id the queue last saw. */
+    last: string
+    recording: boolean
+  }
+
+  let transaction: FocusTransaction | null = null
+
+  /** While a dialog is open, only its parts take the focus, even when it has none. */
+  function candidates() {
+    return frame.traps.length ? frame.focusables.filter((item) => item.trapped) : frame.focusables
+  }
+
+  /** The parts that take the focus now: drawn, and not disabled. */
+  function eligible() {
+    return candidates().filter((item) => !item.disabled)
+  }
+
+  /**
+   * The parts Tab moves between: those with a `tabIndex` first, lowest first, then the rest in
+   * draw order. A negative `tabIndex` leaves a part out.
+   */
+  function tabOrder() {
+    const all = eligible()
+    const ranked = all.filter((item) => item.tabIndex !== undefined && (item.tabIndex ?? 0) >= 0)
+    ranked.sort((left, right) => (left.tabIndex ?? 0) - (right.tabIndex ?? 0))
+    return ranked.concat(all.filter((item) => item.tabIndex === undefined))
+  }
+
+  /** The part by its id, or the first one of a component by the component's id. */
+  function targetOf(id: string) {
+    return (
+      frame.focusables.find((item) => item.id === id) ??
+      frame.focusables.find((item) => item.root === id && !item.disabled)
+    )
+  }
+
+  /** Moves the focus to a part; false when it takes none now. */
+  function focusOn(target: Focusable | undefined, reason: string) {
+    if (!target || target.disabled) {
+      return false
+    }
+    if (frame.traps.length && !target.trapped) {
+      return false
+    }
+    if (frame.focused !== target.id) {
+      frame.focused = target.id
+      focusReason = reason
+      frame.redraw()
+    }
+    return true
+  }
+
+  /** Moves the focus to a part by its id, or to a component's first part by the component's id. */
+  function focus(id: string, reason = "programmatic") {
+    return focusOn(targetOf(id), reason)
+  }
+
+  /** Moves the focus to a component's own first part: an id with a slash never takes it. */
+  function focusComponent(id: string) {
+    return focusOn(
+      frame.focusables.find((item) => item.root === id && !item.disabled),
+      "programmatic",
+    )
+  }
+
+  /** Calls `onBlur` and `onFocus` once, when the focused part changed: true when it did. */
+  function deliverFocus(allowed?: (root: string) => boolean) {
+    const next = frame.focusables.find((item) => item.id === frame.focused) ?? null
+    if ((next?.id ?? "") === (focusHeard?.id ?? "")) {
+      focusHeard = next
+      return false
+    }
+    if (next && allowed && !allowed(next.root)) {
+      return false
+    }
+    const reason = next ? focusReason : "removed"
+    if (focusHeard) {
+      focusHeard.onBlur?.({ id: focusHeard.root, part: focusHeard.id, reason })
+    }
+    if (next) {
+      next.onFocus?.({ id: next.root, part: next.id, reason })
+    }
+    focusHeard = next
+    focusReason = "auto"
+    return true
+  }
+
+  /** Records the focus callback a draw would have delivered, for the open transaction. */
+  function recordFocus() {
+    const tx = transaction
+    if (!tx || !tx.recording || frame.focused === tx.last) {
+      return
+    }
+    tx.last = frame.focused
+    const part = frame.focusables.find((item) => item.id === frame.focused) ?? null
+    tx.queue.push({ part, root: part ? part.root : "", reason: focusReason, chain: 0 })
+  }
+
+  function beginFocusTransaction() {
+    transaction = {
+      focused: frame.focused,
+      heard: focusHeard ? focusHeard.id : "",
+      openTraps: openTraps.slice(),
+      focusStack: focusStack.slice(),
+      queue: [],
+      last: frame.focused,
+      recording: true,
+    }
+    focusHeld = true
+  }
+
+  /** Puts the focus and the trap stack back, redraws behind the gate, and drops the queue. */
+  function rollbackFocusTransaction(tx: FocusTransaction, settle: () => void) {
+    tx.recording = false
+    openTraps = tx.openTraps.slice()
+    focusStack.length = 0
+    for (const id of tx.focusStack) {
+      focusStack.push(id)
+    }
+    frame.focused = tx.focused
+    focusHeard = tx.heard ? (frame.focusables.find((item) => item.id === tx.heard) ?? null) : null
+    frame.redraw()
+    settle()
+    // A view that changed during the step, such as an opened dialog, may insist on another part:
+    // let it take the focus without callbacks, so the next draw stays silent.
+    focusHeard = frame.focusables.find((item) => item.id === frame.focused) ?? null
+    focusReason = "auto"
+    transaction = null
+    focusHeld = false
+  }
+
+  function endFocusTransaction(allowed: (root: string) => boolean, settle: () => void) {
+    const tx = transaction
+    if (!tx) {
+      return false
+    }
+    try {
+      settle()
+      const checked = new Map<string, boolean>()
+      const check = (root: string) => {
+        if (!root) {
+          return true
+        }
+        const known = checked.get(root)
+        if (known !== undefined) {
+          return known
+        }
+        const allowedRoot = allowed(root)
+        checked.set(root, allowedRoot)
+        return allowedRoot
+      }
+      const firstHeard = tx.heard
+        ? (frame.focusables.find((item) => item.id === tx.heard) ?? null)
+        : null
+      for (const event of tx.queue) {
+        if (event.part && !check(event.root)) {
+          rollbackFocusTransaction(tx, settle)
+          return false
+        }
+      }
+      let heard = firstHeard
+      let index = 0
+      while (index < tx.queue.length) {
+        const event = tx.queue[index]
+        index++
+        const queued = tx.queue.length
+        if (event.part) {
+          if (!check(event.root)) {
+            rollbackFocusTransaction(tx, settle)
+            return false
+          }
+          if ((heard?.id ?? "") !== event.part.id) {
+            // An outgoing component the policy denies gets no blur; the step still moves focus.
+            if (heard && check(heard.root)) {
+              heard.onBlur?.({ id: heard.root, part: heard.id, reason: event.reason })
+            }
+            event.part.onFocus?.({
+              id: event.part.root,
+              part: event.part.id,
+              reason: event.reason,
+            })
+            heard = event.part
+          }
+        } else if (heard) {
+          if (check(heard.root)) {
+            heard.onBlur?.({ id: heard.root, part: heard.id, reason: event.reason })
+          }
+          heard = null
+        }
+        settle()
+        const chain = event.chain + 1
+        for (let added = queued; added < tx.queue.length; added++) {
+          tx.queue[added].chain = Math.max(tx.queue[added].chain, chain)
+          if (tx.queue[added].chain >= FOCUS_HOPS) {
+            rollbackFocusTransaction(tx, settle)
+            return false
+          }
+        }
+      }
+      focusHeard = heard
+      focusReason = "auto"
+      transaction = null
+      focusHeld = false
+      return true
+    } catch (failure) {
+      // A callback threw after moving the focus: put the snapshot back behind the gate before
+      // opening it, so the next draw cannot deliver a callback to an unchecked receiver.
+      try {
+        rollbackFocusTransaction(tx, settle)
+      } catch {
+        // The original failure is the one to report.
+      }
+      transaction = null
+      focusHeld = false
+      throw failure
+    }
   }
 
   function compose() {
@@ -192,22 +510,88 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.cursor = null
     frame.trapDepth = 0
     frame.traps.length = 0
+    frame.trapIds.length = 0
     frame.agents.length = 0
+    frame.privateParts.length = 0
     frame.regions.length = 0
     frame.owner = ""
     frame.animating = false
+    const before = frame.focused
+    const trapsBefore = openTraps
+    openTraps = []
     options.view(frame)
-    const eligible = candidates()
-    if (eligible.length && !eligible.some((item) => item.id === frame.focused)) {
-      frame.focused = eligible[0].id
+    const trapsAfter = frame.trapIds.slice()
+    let common = 0
+    while (
+      common < trapsBefore.length &&
+      common < trapsAfter.length &&
+      trapsBefore[common] === trapsAfter[common]
+    ) {
+      common++
+    }
+    // A dialog that closed gives the focus back to what had it when it opened, the innermost
+    // first.
+    let restored = ""
+    for (let index = trapsBefore.length - 1; index >= common; index--) {
+      const saved = focusStack.pop()
+      if (saved !== undefined) {
+        restored = saved
+      }
+    }
+    // A dialog that opened remembers what had the focus behind it.
+    for (let index = common; index < trapsAfter.length; index++) {
+      focusStack.push(before)
+    }
+    openTraps = trapsAfter
+    // Whether the parts drawn above saw the focus the frame ends with.
+    let refocus = false
+    // A dialog that opened takes the focus, inside the one that opened last.
+    const opened = trapsAfter.length - common
+    if (opened > 0) {
+      const innermost = trapsAfter[trapsAfter.length - 1]
+      const members = eligible().filter((item) => item.trap === innermost)
+      const next = members.find((item) => item.autoFocus) ?? members[0]
+      if (next && frame.focused !== next.id) {
+        frame.focused = next.id
+        focusReason = "auto"
+        refocus = true
+      }
+    }
+    const back = restored ? eligible().find((item) => item.id === restored) : undefined
+    if (back) {
+      if (frame.focused !== back.id) {
+        frame.focused = back.id
+        focusReason = "restore"
+        refocus = true
+      }
+    }
+    const order = eligible()
+    if (order.length && !order.some((item) => item.id === frame.focused)) {
+      // A dialog that closed without its saved part goes to the first eligible part; otherwise
+      // the component that asked with `autoFocus`, then the first.
+      const next = restored ? order[0] : (order.find((item) => item.autoFocus) ?? order[0])
+      frame.focused = next.id
+      focusReason = restored ? "restore" : "auto"
       // What was drawn didn't know its focus yet.
       compose()
+      return
     }
-  }
-
-  /** While a dialog is open, only its parts take the focus, even when it has none. */
-  function candidates() {
-    return frame.traps.length ? frame.focusables.filter((item) => item.trapped) : frame.focusables
+    if (!order.length && frame.focused) {
+      // Nothing can take the focus: the part that had it, disabled or gone, loses it.
+      frame.focused = ""
+      focusReason = "removed"
+      refocus = true
+    }
+    if (refocus) {
+      // Draw again so the parts that gained or lost the focus show it now.
+      compose()
+      return
+    }
+    if (transaction) {
+      recordFocus()
+    } else if (!focusHeld) {
+      deliverFocus()
+    }
   }
 
   /**
@@ -216,11 +600,45 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
    * value back before the second.
    */
   function key(item: Key) {
-    const handled = route(item)
+    const handled = route(item) !== UNHANDLED
     if (dirty) {
       draw()
     }
     return handled
+  }
+
+  /**
+   * Routes the keys one read from the terminal gave, in order. Keys that only move a cursor, a
+   * selection, or a viewport draw once at the end of the read, as long as a component took them;
+   * the app's own handler and a dialog trap can change which parts are drawn, so a movement key
+   * they took draws before the next key. A key that types or acts, or changes a controlled value,
+   * draws before the next one too. `unhandled` hears every key no part or the app took, in order.
+   */
+  function keys(items: readonly Key[], unhandled?: (item: Key) => void) {
+    // Whether the key before this one was a wheel report: a run of them shares one draw.
+    let wheelBefore = false
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index]
+      const moves = navigation(item)
+      const wheel = wheeled(item)
+      // A keyboard movement can move a component's viewport while its draw brings the highlight
+      // into view, so a wheel after one starts from that offset. What moved before any other key
+      // must reach the props it reads.
+      if (dirty && (wheel ? !wheelBefore : !moves)) {
+        draw()
+      }
+      const handled = route(item)
+      if (handled === UNHANDLED && unhandled) {
+        unhandled(item)
+      }
+      const controlled = takeControlledChange()
+      // Only a movement key a component took may share its draw with the next one.
+      const shares = moves && handled === COMPONENT && !controlled
+      if (dirty && (!shares || index === items.length - 1)) {
+        draw()
+      }
+      wheelBefore = wheel
+    }
   }
 
   // When each held key was last pressed or repeated, by its base.
@@ -256,6 +674,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
   }
 
   frame.mouse = options.mouse === true
+  frame.wheelRows = positive(options.wheelRows, 3)
 
   /** A mouse key: to the part under it, from the top, then the app's keys. */
   function point(item: Key, mouse: Mouse) {
@@ -263,79 +682,114 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.pointer.y = mouse.y
     const trapping = frame.traps.length > 0
     const regions = frame.regions
+    // The wheel moves a view, never a selection: it goes to the nearest part under the pointer
+    // that takes it, then outward to the scrollable parts around it, then to the app's keys.
+    if (mouse.action.startsWith("scroll-") && !options.wheelAsArrows) {
+      for (let index = regions.length - 1; index >= 0; index--) {
+        const region = regions[index]
+        if (!region || (trapping && !region.trapped) || !inside(region.rect, mouse.x, mouse.y)) {
+          continue
+        }
+        const owner = region.owner ? targetOf(region.owner) : undefined
+        if (owner?.disabled) {
+          continue
+        }
+        if (region.wheel?.(item) || region.mouse?.(item)) {
+          frame.redraw()
+          return COMPONENT
+        }
+      }
+      if (!trapping && options.keys?.(item, frame)) {
+        frame.redraw()
+        return APP
+      }
+      return UNHANDLED
+    }
     for (let index = regions.length - 1; index >= 0; index--) {
       const region = regions[index]
       if (!region || (trapping && !region.trapped) || !inside(region.rect, mouse.x, mouse.y)) {
         continue
       }
       const click = mouse.action === "press" && mouse.button === "left"
-      if (click && region.owner) {
-        frame.focused = region.owner
+      const owner = region.owner ? targetOf(region.owner) : undefined
+      if (click && region.owner && !owner?.disabled) {
+        focus(region.owner, "click")
       }
-      if (region.mouse?.(item)) {
+      if (!owner?.disabled && region.mouse?.(item)) {
         frame.redraw()
-        return true
+        return COMPONENT
       }
-      if (click && (region.owner || region.press)) {
+      if (click && !owner?.disabled && (region.owner || region.press)) {
         region.press?.(item)
         frame.redraw()
-        return true
+        return COMPONENT
       }
       const arrow = ARROWS[mouse.action]
-      if (arrow && region.owner) {
-        const target = frame.focusables.find((candidate) => candidate.id === region.owner)
-        if (target?.keys(arrowKey(arrow))) {
+      if (arrow && region.owner && !owner?.disabled) {
+        if (owner?.keys(arrowKey(arrow))) {
           frame.redraw()
-          return true
+          return COMPONENT
         }
       }
     }
     if (trapping) {
-      return false
+      return UNHANDLED
     }
     if (options.keys?.(item, frame)) {
       frame.redraw()
-      return true
+      return APP
     }
-    return false
+    return UNHANDLED
   }
 
   function route(item: Key) {
     if (track(item)) {
-      return false
+      return UNHANDLED
     }
     if (item.mouse) {
       return point(item, item.mouse)
     }
     if ((item.name === "tab" && !item.ctrl && !item.alt) || matchesShortcut(item, "shift+tab")) {
-      const eligible = candidates()
-      if (eligible.length && item.name !== "paste") {
-        const at = eligible.findIndex((candidate) => candidate.id === frame.focused)
-        const step = item.shift ? eligible.length - 1 : 1
-        frame.focused = eligible[(Math.max(0, at) + step) % eligible.length].id
+      // A part that takes Tab gets it first, for tab insertion or completion.
+      const current = eligible().find((candidate) => candidate.id === frame.focused)
+      if (current?.acceptsTab && current.keys(item)) {
         frame.redraw()
-        return true
+        return COMPONENT
+      }
+      const order = tabOrder()
+      if (order.length && item.name !== "paste") {
+        const at = order.findIndex((candidate) => candidate.id === frame.focused)
+        if (at < 0) {
+          frame.focused = order[item.shift ? order.length - 1 : 0].id
+          focusReason = item.shift ? "shift-tab" : "tab"
+        } else {
+          const step = item.shift ? order.length - 1 : 1
+          frame.focused = order[(at + step) % order.length].id
+          focusReason = item.shift ? "shift-tab" : "tab"
+        }
+        frame.redraw()
+        return COMPONENT
       }
     }
-    const focused = candidates().find((candidate) => candidate.id === frame.focused)
+    const focused = eligible().find((candidate) => candidate.id === frame.focused)
     if (focused?.keys(item)) {
       frame.redraw()
-      return true
+      return COMPONENT
     }
     const trap = frame.traps[frame.traps.length - 1]
     if (trap) {
       if (trap(item)) {
         frame.redraw()
-        return true
+        return APP
       }
       // Nothing behind an open dialog takes keys, the app's included.
-      return false
+      return UNHANDLED
     }
     if (options.keys?.(item, frame)) {
       frame.redraw()
-      return true
+      return APP
     }
-    return false
+    return UNHANDLED
   }
 
   function resize(nextColumns: number, nextRows: number) {
@@ -393,6 +847,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     styles,
     draw,
     key,
+    keys,
     press,
     type,
     screen,
@@ -450,6 +905,8 @@ function runApp(options: AppOptions) {
   let due = 0
   let stoppedWith: number | null = null
   let awaiting = false
+  // A signal ends the app: the loop stops before the terminal is put back, so no frame follows it.
+  let halted = false
   let settleDone: ((code: number) => void) | null = null
   const completion = new Promise<number>((resolve) => {
     settleDone = resolve
@@ -477,7 +934,7 @@ function runApp(options: AppOptions) {
 
   function paint(final = false) {
     pending = false
-    if (!terminal) {
+    if (!terminal || halted) {
       return
     }
     if (loop.dirty) {
@@ -517,7 +974,7 @@ function runApp(options: AppOptions) {
 
   function animateFrame() {
     animator = null
-    if (terminal) {
+    if (terminal && !halted) {
       loop.frame.redraw()
     }
   }
@@ -525,7 +982,7 @@ function runApp(options: AppOptions) {
   /** Draws a frame each `interval`, on time: a late one doesn't make the next come sooner. */
   function tick() {
     ticker = null
-    if (!terminal) {
+    if (!terminal || halted) {
       return
     }
     loop.frame.redraw()
@@ -535,11 +992,24 @@ function runApp(options: AppOptions) {
   }
 
   loop.onDirty(() => {
-    if (!pending) {
+    if (!pending && !halted) {
       pending = true
       setImmediate(paint)
     }
   })
+
+  /** Stops the timers and animation before a signal puts the terminal back. */
+  function halt() {
+    halted = true
+    if (ticker) {
+      clearTimeout(ticker)
+      ticker = null
+    }
+    if (animator) {
+      clearTimeout(animator)
+      animator = null
+    }
+  }
 
   /**
    * Gives the terminal back, and leaves an inline app's last frame on screen: drawn again first,
@@ -599,6 +1069,19 @@ function runApp(options: AppOptions) {
       return completion
     },
     redraw: () => loop.frame.redraw(),
+    /**
+     * Moves the focus to a part by its id, or to a component's id for its first part that takes
+     * keys. False when it isn't drawn, takes no keys, or a dialog keeps it out.
+     */
+    focus: (id: string) => {
+      const moved = loop.frame.focus(id)
+      if (moved) {
+        paint()
+      }
+      return moved
+    },
+    /** The id of the part with the focus, or "" when none takes it. */
+    focused: () => loop.frame.focused,
     /** Draws now what changed, instead of on the next turn of the event loop. */
     settle: paint,
     press: (shortcut: string) => {
@@ -626,6 +1109,14 @@ function runApp(options: AppOptions) {
     !plain &&
     graphicsOf(process.env) &&
     (options.colors ?? colorDepthOf(process.env)) === "truecolor"
+  /** A key no part and no app callback took: the app's own shortcuts. */
+  function unhandled(item: Key) {
+    if (matchesShortcut(item, "ctrl+c")) {
+      interrupt(130)
+    } else if (matchesShortcut(item, "ctrl+z")) {
+      terminal?.suspend()
+    }
+  }
   terminal = bindTerminal({
     input: options.input,
     output: options.output,
@@ -633,19 +1124,23 @@ function runApp(options: AppOptions) {
     plain,
     keyEvents: options.heldKeys ?? false,
     mouse: options.mouse === true && !inline,
+    onSignal: options.onSignal,
+    onSignalStart: halt,
     onKey: (item) => {
-      if (loop.key(item)) {
-        return
-      }
-      if (matchesShortcut(item, "ctrl+c")) {
-        interrupt(130)
-      } else if (matchesShortcut(item, "ctrl+z")) {
-        terminal?.suspend()
+      if (!loop.key(item)) {
+        unhandled(item)
       }
     },
+    onKeys: (items) => loop.keys(items, unhandled),
     onResize: (size) => {
       renderer.resize(size.columns)
       loop.resize(size.columns, height(size.rows))
+    },
+    onPixels: (cell, screen) => {
+      loop.frame.cellSize = cell
+      loop.frame.pixelSize = screen
+      loop.frame.redraw()
+      paint()
     },
     onRestore: () => (inline ? renderer.leave() : new Uint8Array(0)),
     onResume: () => {
@@ -711,11 +1206,42 @@ function createTestApp(
     rows?: number
     /** Draws images as a terminal with the kitty graphics protocol would get them. */
     graphics?: boolean
+    /** How long a partial escape sequence is held: `escapeDelay` and `sequenceDelay` in ms. */
+    keyDelays?: KeyReaderOptions
+    /** One cell's size in device pixels, as the terminal would report it. */
+    cellSize?: PixelSize
+    /** The screen's size in device pixels, as the terminal would report it. */
+    pixelSize?: PixelSize
   },
 ) {
   let now = 0
   const loop = createLoop(options, options.columns ?? 80, options.rows ?? 24, () => now)
-  const reader = createKeyReader()
+  const reader = createKeyReader(options.keyDelays)
+  // What the terminal would have reported, and when it would have said it again: a resize drops
+  // the screen's report (it described the old window), while a cell's still holds.
+  let cellReport: PixelSize | null = options.cellSize ?? null
+  let screenReport: PixelSize | null = options.pixelSize ?? null
+  function applyPixels() {
+    const rect = loop.frame.rect
+    const columns = Math.max(1, rect.columns)
+    const rows = Math.max(1, rect.rows)
+    loop.frame.cellSize = cellReport
+      ? cellReport
+      : screenReport
+        ? {
+            width: Math.max(1, Math.round(screenReport.width / columns)),
+            height: Math.max(1, Math.round(screenReport.height / rows)),
+          }
+        : null
+    loop.frame.pixelSize = screenReport
+      ? screenReport
+      : cellReport
+        ? { width: cellReport.width * columns, height: cellReport.height * rows }
+        : null
+  }
+  applyPixels()
+  // When the held prefix's deadline passes, as the terminal's timer would deliver it.
+  let flushAt = 0
   const copied: string[] = []
   loop.frame.copy = (value: string) => {
     copied.push(value)
@@ -730,9 +1256,9 @@ function createTestApp(
   }
 
   function input(data: string) {
-    for (const item of reader.read(data)) {
-      loop.key(item)
-    }
+    loop.keys(reader.read(data))
+    const delay = reader.flushDelay()
+    flushAt = delay > 0 ? now + delay : 0
     settle()
   }
 
@@ -826,6 +1352,10 @@ function createTestApp(
      */
     advance(ms: number) {
       now += Math.max(0, ms)
+      if (flushAt > 0 && now >= flushAt) {
+        flushAt = 0
+        loop.keys(reader.flush())
+      }
       if ((options.fps && options.fps > 0) || loop.frame.animating) {
         loop.frame.redraw()
       }
@@ -835,10 +1365,33 @@ function createTestApp(
     graphics: () => loop.frame.graphicsOut.splice(0).join(""),
     /** What the app put on the clipboard, oldest first. */
     copied: () => copied.slice(),
+    /**
+     * Moves the focus to a part by its id, or to a component's id for its first part that takes
+     * keys. False when it isn't drawn, takes no keys, or a dialog keeps it out.
+     */
+    focus(id: string) {
+      const moved = loop.frame.focus(id)
+      settle()
+      return moved
+    },
     /** The id of the part with the focus. */
     focused: () => loop.frame.focused,
-    resize: (columns: number, rows: number) => {
+    /**
+     * Changes the screen's size, as a terminal would: the screen's pixel report describes the old
+     * window, so it's dropped unless given again. A cell's report still holds and gives the new
+     * screen's size.
+     */
+    resize(
+      columns: number,
+      rows: number,
+      pixels: { cellSize?: PixelSize; pixelSize?: PixelSize } = {},
+    ) {
       loop.resize(columns, rows)
+      screenReport = pixels.pixelSize ?? null
+      if (pixels.cellSize) {
+        cellReport = pixels.cellSize
+      }
+      applyPixels()
       settle()
     },
   }

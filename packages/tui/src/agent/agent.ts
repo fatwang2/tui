@@ -1,4 +1,5 @@
 import type { Frame } from "../app/frame.ts"
+import { cellText } from "../cells/cells.ts"
 import {
   type AgentChange,
   type AgentEntry,
@@ -46,7 +47,10 @@ interface AgentComponent {
  */
 interface AgentSnapshot {
   components: AgentComponent[]
-  /** The screen, line by line, without trailing spaces. */
+  /**
+   * The screen, line by line, without trailing spaces: the cells under a secret part read as `#`,
+   * and the cells under a hidden part read as spaces.
+   */
   screen: string[]
 }
 
@@ -87,7 +91,73 @@ interface AgentResult {
   snapshot: AgentSnapshot
 }
 
+const MASK = "#"
 const BUILT_IN = ["focus", "press", "type"]
+
+/**
+ * The screen as text, with the cells under a secret part masked and the cells under a hidden part
+ * blanked. Only the snapshot is changed; the app's own screen keeps what it draws.
+ */
+function screenFor(frame: Frame) {
+  const { cells, privateParts } = frame
+  const { columns, rows } = cells
+  const privacy = new Uint8Array(columns * rows)
+  for (const part of privateParts) {
+    const level = part.privacy === "hidden" ? 2 : 1
+    // Outward, then clipped to the screen: cover every cell the rect touches.
+    const left = Math.max(0, Math.floor(part.rect.x))
+    let top = Math.max(0, Math.floor(part.rect.y))
+    const right = Math.min(columns, Math.ceil(part.rect.x + part.rect.columns))
+    let bottom = Math.min(rows, Math.ceil(part.rect.y + part.rect.rows))
+    // The renderer starts at `y | 0` and draws each row at `y + row`, so a negative fraction can
+    // draw rows that the rounded rect ends above.
+    const count = Math.max(1, Math.ceil(part.rect.rows))
+    const first = part.rect.y | 0
+    const last = (part.rect.y + count - 1) | 0
+    if (last >= 0 && first < rows) {
+      top = Math.min(top, Math.max(0, first))
+      bottom = Math.max(bottom, Math.min(rows, last + 1))
+    }
+    for (let y = top; y < bottom; y++) {
+      const row = y * columns
+      for (let x = left; x < right; x++) {
+        const at = row + x
+        if (level > (privacy[at] ?? 0)) {
+          privacy[at] = level
+        }
+      }
+    }
+  }
+  const lines: string[] = []
+  for (let y = 0; y < rows; y++) {
+    let line = ""
+    const row = y * columns
+    for (let x = 0; x < columns; x++) {
+      const at = row + x
+      const width = cells.widths[at] ?? 1
+      if (width === 0) {
+        continue
+      }
+      // A wide character is one glyph over two cells: any private cell under it covers it whole.
+      let level = privacy[at] ?? 0
+      for (let step = 1; step < width && x + step < columns; step++) {
+        const inside = privacy[at + step] ?? 0
+        if (inside > level) {
+          level = inside
+        }
+      }
+      if (level === 2) {
+        line += " ".repeat(width)
+      } else if (level === 1) {
+        line += MASK.repeat(width)
+      } else {
+        line += cellText(cells, at)
+      }
+    }
+    lines.push(line.trimEnd())
+  }
+  return lines
+}
 
 function redact(state: Record<string, AgentValue>) {
   const out: Record<string, AgentValue> = {}
@@ -95,6 +165,16 @@ function redact(state: Record<string, AgentValue>) {
     out[name] = REDACTED
   }
   return out
+}
+
+function actionFor(entry: AgentEntry, step: AgentStep): AgentAction {
+  return {
+    ref: entry.ref,
+    component: entry.component,
+    label: entry.label,
+    action: step.action,
+    args: step.args,
+  }
 }
 
 function describe(entry: AgentEntry, focused: string): AgentComponent {
@@ -116,7 +196,8 @@ function describe(entry: AgentEntry, focused: string): AgentComponent {
  * `act` runs steps through each component's own actions or its keys. Every change reports the
  * source `"agent"` to the component's change callback, so the app can tell, and `allow` can
  * refuse a step before it runs. Components drawn with `agent: "hidden"` aren't listed, and the
- * values of ones with `agent: "secret"` read `"[redacted]"`.
+ * values of ones with `agent: "secret"` read `"[redacted]"`. In a snapshot's `screen`, the cells
+ * under a secret part read as `#`, and the cells under a hidden part read as spaces.
  *
  * @example
  * const agent = createAgent(app)
@@ -130,18 +211,18 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     return app.frame.agents
   }
 
-  function focusedRef() {
-    const focused = app.frame.focused
-    const slash = focused.lastIndexOf("/")
-    return slash < 0 ? "" : focused.slice(0, slash)
+  /** The root of the part with the keys now, from the parts the frame draws. */
+  function focusedRoot() {
+    const part = app.frame.focusables.find((item) => item.id === app.frame.focused)
+    return part ? part.root : ""
   }
 
   function snapshot(): AgentSnapshot {
     const list = entries()
-    const focused = focusedRef()
+    const focused = focusedRoot()
     return {
       components: list.map((entry) => describe(entry, focused)),
-      screen: app.screen(),
+      screen: screenFor(app.frame),
     }
   }
 
@@ -152,13 +233,32 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     )
   }
 
+  /**
+   * The component a step names, by its ref or label. "ambiguous" when a ref and a label, or two
+   * labels, name different components.
+   */
+  function resolve(ref: string) {
+    const list = entries()
+    const exact = list.filter((entry) => entry.ref === ref)
+    const labels = list.filter((entry) => entry.label === ref)
+    if (exact.length > 1 || labels.length > 1) {
+      return "ambiguous"
+    }
+    const byRef = exact[0]
+    if (byRef) {
+      return labels.some((entry) => entry.ref !== byRef.ref) ? "ambiguous" : byRef
+    }
+    return labels[0] ?? null
+  }
+
+  /**
+   * Moves the focus to a component's own part: a part id that matches another component's ref
+   * never shadows it.
+   */
   function focus(entry: AgentEntry) {
-    const target = app.frame.focusables.find((item) => item.id.startsWith(`${entry.ref}/`))
-    if (!target) {
+    if (!app.frame.focusComponent(entry.ref)) {
       return `${entry.ref} takes no keys`
     }
-    app.frame.focused = target.id
-    app.frame.redraw()
     app.settle()
     return ""
   }
@@ -177,6 +277,110 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
     return `"${step.action}" needs a ref`
   }
 
+  /**
+   * Whether the root that has the keys may receive this step's keys. A root the agent doesn't
+   * list, like a hidden component, isn't in the policy's component list, so its ref and an empty
+   * component are passed to `allow`, which must allow it by ref.
+   */
+  function permitted(root: string, step: AgentStep, approved: Set<string>) {
+    if (approved.has(root)) {
+      return true
+    }
+    if (!options.allow) {
+      approved.add(root)
+      return true
+    }
+    const listed = app.frame.agents.find((entry) => entry.ref === root)
+    const allowed = options.allow({
+      ref: root,
+      component: listed ? listed.component : "",
+      label: listed ? listed.label : "",
+      action: step.action,
+      args: step.args,
+    })
+    if (allowed) {
+      approved.add(root)
+    }
+    return allowed
+  }
+
+  /** The policy for one step, with each root's answer kept so it is asked once. */
+  function approver(step: AgentStep, entry: AgentEntry | null) {
+    const approved = new Set<string>(entry ? [entry.ref] : [])
+    const decided = new Map<string, boolean>()
+    return (root: string) => {
+      if (entry && root === entry.ref) {
+        return true
+      }
+      const known = decided.get(root)
+      if (known !== undefined) {
+        return known
+      }
+      const allowed = permitted(root, step, approved)
+      decided.set(root, allowed)
+      return allowed
+    }
+  }
+
+  /** Delivers a step's keys one at a time, judging the component that takes each one. */
+  function deliver(step: AgentStep, mayTake: (root: string) => boolean) {
+    if (step.action === "type") {
+      for (const char of step.args.join("")) {
+        if (!mayTake(focusedRoot())) {
+          return "refused"
+        }
+        app.type(char)
+        app.settle()
+      }
+      return ""
+    }
+    for (const shortcut of step.args) {
+      if (!mayTake(focusedRoot())) {
+        return "refused"
+      }
+      app.press(shortcut)
+      app.settle()
+    }
+    return ""
+  }
+
+  function runHeld(step: AgentStep, entry: AgentEntry | null, mayTake: (root: string) => boolean) {
+    if (!step.ref) {
+      return step.action === "press" || step.action === "type" ? deliver(step, mayTake) : keys(step)
+    }
+    if (!entry) {
+      return `no component "${step.ref}"`
+    }
+    if (BUILT_IN.includes(step.action)) {
+      const focused = focus(entry)
+      if (focused) {
+        return focused
+      }
+      return step.action === "focus" ? "" : deliver(step, mayTake)
+    }
+    const actions = entry.describe().actions
+    const call = actions[step.action]
+    if (!call) {
+      return `${entry.component} has no action "${step.action}"; it has ${[...Object.keys(actions), ...BUILT_IN].join(", ")}`
+    }
+    const error = call(step.args)
+    app.settle()
+    return error
+  }
+
+  /** Runs one step as a focus transaction: callbacks stay queued until the policy checks them. */
+  function transact(step: AgentStep, entry: AgentEntry | null, mayTake: (root: string) => boolean) {
+    app.frame.beginFocusTransaction()
+    let error = ""
+    try {
+      error = runHeld(step, entry, mayTake)
+    } catch (failure) {
+      app.frame.endFocusTransaction(mayTake, app.settle)
+      throw failure
+    }
+    return app.frame.endFocusTransaction(mayTake, app.settle) ? error : "refused"
+  }
+
   function run(step: AgentStep) {
     if (!step.ref) {
       const allowed =
@@ -187,34 +391,23 @@ function createAgent(app: AgentApp, options: { allow?: (action: AgentAction) => 
           action: step.action,
           args: step.args,
         }) ?? true
-      return allowed ? keys(step) : "refused"
+      if (!allowed) {
+        return "refused"
+      }
+      return transact(step, null, approver(step, null))
     }
-    const entry = find(step.ref)
+    const entry = resolve(step.ref)
+    if (entry === "ambiguous") {
+      return `ambiguous "${step.ref}"`
+    }
     if (!entry) {
       return `no component "${step.ref}"`
     }
-    const action: AgentAction = {
-      ref: entry.ref,
-      component: entry.component,
-      label: entry.label,
-      action: step.action,
-      args: step.args,
-    }
+    const action = actionFor(entry, step)
     if (options.allow && !options.allow(action)) {
       return "refused"
     }
-    if (BUILT_IN.includes(step.action)) {
-      const focused = focus(entry)
-      return focused || step.action === "focus" ? focused : keys(step)
-    }
-    const actions = entry.describe().actions
-    const call = actions[step.action]
-    if (!call) {
-      return `${entry.component} has no action "${step.action}"; it has ${[...Object.keys(actions), ...BUILT_IN].join(", ")}`
-    }
-    const error = call(step.args)
-    app.settle()
-    return error
+    return transact(step, entry, approver(step, entry))
   }
 
   function act(input: { steps: readonly AgentStep[] }): AgentResult {

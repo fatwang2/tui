@@ -1,6 +1,6 @@
 import type { Rect } from "../cells/cells.ts"
 import type { StyleInput } from "../cells/style.ts"
-import type { Frame } from "../app/frame.ts"
+import type { FocusDetails, Frame } from "../app/frame.ts"
 import type { Key } from "../terminal/keys.ts"
 
 /**
@@ -135,6 +135,20 @@ interface Controllable<T> {
 /** @internal The text a secret value reads as to agents. */
 const REDACTED = "[redacted]"
 
+// Whether a controlled value changed since the last frame was drawn: its new props exist only
+// after the view runs, so a key after it draws first.
+let controlledChanged = false
+
+/**
+ * Takes whether a controlled value changed since the last call, and clears it.
+ * @internal
+ */
+function takeControlledChange() {
+  const changed = controlledChanged
+  controlledChanged = false
+  return changed
+}
+
 /**
  * The `value`, `defaultValue` and `onValueChange` contract, for one value of a component. A change
  * reaches agents as `"[redacted]"` when the component's `agent` prop is `"secret"`, and not at all
@@ -161,8 +175,11 @@ function controllable<Props, T extends AgentValue>(
     if (details.canceled) {
       return false
     }
-    if (read(context.props()) === undefined) {
+    const given = read(context.props())
+    if (given === undefined) {
       stored = value
+    } else if (given !== value) {
+      controlledChanged = true
     }
     const agent =
       (typeof privacy === "function" ? privacy() : privacy) ??
@@ -226,12 +243,24 @@ interface PartOptions<State, Api, Props> {
    * it the focus. True when it took it.
    */
   mouse?: (key: Key, part: Part<State, Api, Props>) => boolean
+  /**
+   * Takes a wheel report under it in an app with `mouse`. True when it scrolled or otherwise
+   * handled it; false lets the report reach the part drawn under it, then the ones around it.
+   */
+  wheel?: (key: Key, part: Part<State, Api, Props>) => boolean
   /** While it's drawn, only parts inside it take keys: a dialog. */
   trap?: boolean
   /** What it draws around its body, first: a border. Returns the rect left inside it. */
   decorate?: (part: Part<State, Api, Props>) => Rect
   /** What it draws when it's given no body. */
   draw?: (part: Part<State, Api, Props>) => void
+  /** Skips it in Tab order and in `focus`. A function reads it from the part. */
+  disabled?: boolean | ((part: Part<State, Api, Props>) => boolean)
+  /**
+   * Takes Tab itself while focused: Tab reaches its `keys` before the focus moves. A function
+   * reads it from the part.
+   */
+  acceptsTab?: boolean | ((part: Part<State, Api, Props>) => boolean)
 }
 
 /** @internal What a component keeps between frames, besides its state. */
@@ -254,6 +283,19 @@ interface RootProps {
   label?: string
   /** What agents see of it: `"secret"` reads its values as `"[redacted]"`, `"hidden"` leaves it out. */
   agent?: "secret" | "hidden"
+  /** Takes the focus when nothing else does: the first frame, or after the focused part goes. */
+  autoFocus?: boolean
+  /**
+   * Where it goes in Tab order, lower first. Parts of components without one come after those
+   * with one, in draw order. A negative value leaves it out of Tab order; `focus` still reaches it.
+   */
+  tabIndex?: number
+  /** Takes no keys and is skipped by Tab and `focus`. */
+  disabled?: boolean
+  /** Called when the focus moves into one of its parts. */
+  onFocus?: (details: FocusDetails) => void
+  /** Called when the focus leaves one of its parts. */
+  onBlur?: (details: FocusDetails) => void
 }
 
 /** @experimental */
@@ -426,6 +468,10 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
           ? options.focusable(current)
           : options.focusable === true
       current.focused = focusable && frame.focused === focusId
+      const privacy = parent.props.agent
+      if (privacy === "secret" || privacy === "hidden") {
+        frame.privateParts.push({ rect, privacy })
+      }
       if (options.style) {
         current.style = frame.styles.style(options.style(current))
       }
@@ -442,24 +488,46 @@ function definePrimitive<State, Api, Props extends RootProps, Parts>(definition:
       const keys = (key: Key) =>
         (own ? own(key, current) : false) || (root ? root(key, current) : false)
       if (focusable) {
-        frame.focusables.push({ id: focusId, trapped, keys })
+        const disabled =
+          parent.props.disabled === true ||
+          options.disabled === true ||
+          (typeof options.disabled === "function" && options.disabled(current))
+        const acceptsTab =
+          options.acceptsTab === true ||
+          (typeof options.acceptsTab === "function" && options.acceptsTab(current))
+        frame.focusables.push({
+          id: focusId,
+          root: core.id,
+          trapped,
+          trap: frame.trapIds[frame.trapIds.length - 1] ?? "",
+          keys,
+          tabIndex: parent.props.tabIndex,
+          disabled,
+          acceptsTab,
+          autoFocus: parent.props.autoFocus === true,
+          onFocus: parent.props.onFocus,
+          onBlur: parent.props.onBlur,
+        })
       }
       if (options.trap) {
         frame.trapDepth++
         frame.traps.push(keys)
+        frame.trapIds.push(focusId)
       }
       const owner = frame.owner
       if (frame.mouse) {
         const press = item.value ? options.press : undefined
         const mouse = options.mouse
+        const wheel = options.wheel
         const region = focusable ? focusId : owner
-        if (region || press || mouse) {
+        if (region || press || mouse || wheel) {
           frame.regions.push({
             rect,
             owner: region,
             trapped,
             press: press ? (key) => press(current, key) : null,
             mouse: mouse ? (key) => mouse(key, current) : null,
+            wheel: wheel ? (key) => wheel(key, current) : null,
           })
         }
       }
@@ -504,4 +572,5 @@ export {
   type PrimitiveContext,
   type RootFunction,
   type RootProps,
+  takeControlledChange,
 }
