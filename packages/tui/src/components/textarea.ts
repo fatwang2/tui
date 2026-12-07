@@ -309,7 +309,7 @@ function createTextarea() {
           field.state.columns = Math.max(1, columns)
           const placeholder = field.props.placeholder ?? ""
           if (!value && placeholder) {
-            const muted = field.theme.muted
+            const muted = field.props.disabled === true ? field.theme.disabled : field.theme.muted
             text(
               field.frame,
               x,
