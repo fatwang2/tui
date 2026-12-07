@@ -38,16 +38,42 @@ interface TerminalOutput {
   removeListener?(event: "resize", listener: () => void): unknown
 }
 
+/**
+ * A width and height in device pixels: a screen's, or one of its cells'.
+ * @experimental
+ */
+interface PixelSize {
+  /** The width in pixels. */
+  width: number
+  /** The height in pixels. */
+  height: number
+}
+
 /** @experimental */
 interface TerminalOptions {
-  /** Gets every key, paste and reply. */
+  /**
+   * Gets every key, paste, and reply, one at a time, except the answers to the terminal's
+   * pixel-size questions, which `onPixels` reports.
+   */
   onKey: (key: Key) => void
+  /**
+   * Gets every key one read from the terminal produced, in order, except the pixel-size answers:
+   * an app can draw once for a read that only moved a cursor, a selection, or a viewport. When it
+   * isn't given, `onKey` gets the keys one at a time instead.
+   */
+  onKeys?: (keys: Key[]) => void
   /** Where keys come from: stdin by default. */
   input?: TerminalInput
   /** Where frames and control sequences go: stdout by default. */
   output?: TerminalOutput
   /** The terminal changed size. */
   onResize?: (size: { columns: number; rows: number }) => void
+  /**
+   * The terminal reported its size in device pixels, in answer to the questions the terminal asks
+   * as it takes the screen and when it resizes: `CSI 16t` for one cell and `CSI 14t` for the
+   * screen. A terminal that doesn't answer never calls it, and either may be null.
+   */
+  onPixels?: (cell: PixelSize | null, screen: PixelSize | null) => void
   /** The terminal was taken back after a suspend: draw everything again. */
   onResume?: () => void
   /**
@@ -63,6 +89,14 @@ interface TerminalOptions {
    * Terminals with the kitty keyboard protocol send them; others send presses as before.
    */
   keyEvents?: boolean
+  /** @internal Runs synchronously as a signal ends the app, before the terminal is put back. */
+  onSignalStart?: () => void
+  /**
+   * Runs when SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the app, after the terminal is put back:
+   * its promise is awaited, up to two seconds, before the process exits with the signal's code.
+   * Errors are ignored and the app exits anyway.
+   */
+  onSignal?: (signal: SignalName) => void | Promise<void>
   /**
    * Asks for the mouse on the alternate screen: its buttons, moves and wheel, as `mouse` keys,
    * instead of the wheel scrolling as the arrow keys do. Inline, it's never asked for.
@@ -164,6 +198,13 @@ const SIGNALS = [
   { name: "SIGTERM" as const, code: 143 },
 ]
 
+// How long the app's `onSignal` hook may run before the process exits anyway, so cleanup that
+// hangs never keeps a dead terminal app around.
+const SIGNAL_TIMEOUT = 2000
+
+/** A signal that ends an app, with the code the shell expects. @experimental */
+type SignalName = "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGTERM"
+
 /**
  * Takes over the terminal: the alternate screen, or the rows below the cursor when `inline`, raw
  * keys, bracketed paste. The terminal is put back by `restore`, on exit, on a crash, and on a
@@ -197,13 +238,83 @@ function bindTerminal(options: TerminalOptions) {
   // The size the app was last told about: a resize while suspended is replayed from the stream's
   // own size when the app takes it again.
   let lastSize = size()
-  const signals = SIGNALS.map(({ name, code }) => ({ name, handler: () => terminate(code) }))
+  // A signal ends the app once: the hook may await, and a second signal in that time exits.
+  let terminating = false
+  // What the terminal answered about its size in pixels: one cell's, the screen's, or both. A
+  // screen report is dropped when the terminal resizes and asked for again, since it describes the
+  // old window; a cell report still holds, and gives the new screen's size.
+  let cellReport: PixelSize | null = null
+  let screenReport: PixelSize | null = null
+  const signals = SIGNALS.map(({ name, code }) => ({
+    name,
+    handler: () => {
+      void terminate(code, name)
+    },
+  }))
 
   function size() {
     if (customOutput) {
       return { columns: customOutput.columns || 80, rows: customOutput.rows || 24 }
     }
     return { columns: process.stdout.columns || 80, rows: process.stdout.rows || 24 }
+  }
+  /** One cell's size in pixels: reported, or worked out from the screen's report. */
+  function cellSize(): PixelSize | null {
+    if (cellReport) {
+      return cellReport
+    }
+    if (!screenReport) {
+      return null
+    }
+    const screen = size()
+    return {
+      width: Math.max(1, Math.round(screenReport.width / screen.columns)),
+      height: Math.max(1, Math.round(screenReport.height / screen.rows)),
+    }
+  }
+  /** The screen's size in pixels: reported, or one cell's size times the cells it has. */
+  function pixelSize(): PixelSize | null {
+    if (screenReport) {
+      return screenReport
+    }
+    if (!cellReport) {
+      return null
+    }
+    const screen = size()
+    return {
+      width: cellReport.width * screen.columns,
+      height: cellReport.height * screen.rows,
+    }
+  }
+  function reportPixels() {
+    options.onPixels?.(cellSize(), pixelSize())
+  }
+  /** Asks for the screen's size in pixels and one cell's: `CSI 14t` and `CSI 16t`. */
+  function askPixels() {
+    if (!plain) {
+      write("\x1b[14t\x1b[16t")
+    }
+  }
+  /** Takes a terminal's report of a size in pixels: `CSI 4 ; height ; width t`, or `CSI 6 ...`. */
+  function readPixels(report: string) {
+    const parts = report.slice(1, -1).split(";")
+    if (parts.length !== 3) {
+      return false
+    }
+    const code = parseInt(parts[0] ?? "", 10)
+    const height = parseInt(parts[1] ?? "", 10)
+    const width = parseInt(parts[2] ?? "", 10)
+    if (!(width > 0 && height > 0) || (code !== 4 && code !== 6)) {
+      return false
+    }
+    const found = { width, height }
+    if (code === 6) {
+      cellReport = found
+    } else {
+      screenReport = found
+    }
+    reportPixels()
+    return true
   }
   function write(bytes: Uint8Array | string) {
     if (customOutput) {
@@ -243,19 +354,77 @@ function bindTerminal(options: TerminalOptions) {
   }
   // A character can arrive split across two reads: the decoder keeps its first bytes.
   const decoder = new TextDecoder()
+  // A read that ends partway through a sequence holds its prefix: flush it when its deadline
+  // passes, so a lone Esc still arrives and an abandoned report never waits forever.
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
+  function scheduleFlush() {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+    const delay = reader.flushDelay()
+    if (delay > 0) {
+      flushTimer = setTimeout(() => {
+        flushTimer = null
+        if (bound) {
+          deliver(reader.flush())
+        }
+      }, delay)
+    }
+  }
+  /** Keeps the terminal's answer about its pixels to itself; true when the key was one. */
+  function readReply(item: Key) {
+    return (
+      item.name === "reply" &&
+      item.text.startsWith("[") &&
+      item.text.endsWith("t") &&
+      readPixels(item.text)
+    )
+  }
+  /**
+   * Gives a read's keys to the app, without the pixel-size answers: together when it takes
+   * batches, else one at a time.
+   */
+  function deliver(keys: Key[]) {
+    let kept: Key[] | null = null
+    for (let index = 0; index < keys.length; index++) {
+      if (readReply(keys[index])) {
+        if (!kept) {
+          kept = keys.slice(0, index)
+        }
+      } else if (kept) {
+        kept.push(keys[index])
+      }
+    }
+    const out = kept ?? keys
+    if (out.length === 0) {
+      return
+    }
+    if (options.onKeys) {
+      options.onKeys(out)
+    } else {
+      for (const item of out) {
+        options.onKey(item)
+      }
+    }
+  }
   const onData = (chunk: Uint8Array) => {
     if (!bound) {
       return
     }
-    for (const key of reader.read(decoder.decode(chunk, { stream: true }))) {
-      options.onKey(key)
-    }
+    deliver(reader.read(decoder.decode(chunk, { stream: true })))
+    scheduleFlush()
   }
   const onResize = () => {
-    if (bound) {
-      lastSize = size()
-      options.onResize?.(lastSize)
+    if (!bound) {
+      return
     }
+    lastSize = size()
+    // The old screen report describes the old window; the cell size still holds.
+    screenReport = null
+    options.onResize?.(lastSize)
+    reportPixels()
+    askPixels()
   }
 
   /** Puts the terminal back: every mode the app turned on, the cursor shown, and the screen it took. */
@@ -264,6 +433,10 @@ function bindTerminal(options: TerminalOptions) {
       return
     }
     bound = false
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
     if (pasteOn) {
       frameInput(false)
       pasteOn = false
@@ -318,6 +491,7 @@ function bindTerminal(options: TerminalOptions) {
   function enter() {
     bound = true
     inputFramed = !plain
+    scheduleFlush()
     if (!plain) {
       write(
         (inline ? ENTER_INLINE : ENTER) +
@@ -369,14 +543,33 @@ function bindTerminal(options: TerminalOptions) {
     for (const { name, handler } of signals) {
       watch(name, handler)
     }
+    askPixels()
+    reportPixels()
   }
 
   function restore() {
     leave()
   }
 
-  function terminate(code: number) {
+  /** Puts the terminal back, runs the app's cleanup, and exits with the signal's code. */
+  async function terminate(code: number, name: SignalName) {
+    if (terminating) {
+      return
+    }
+    terminating = true
+    try {
+      options.onSignalStart?.()
+    } catch {
+      // Stopping the app comes before the terminal is put back; its failure must not keep it.
+    }
     leave()
+    const timer = setTimeout(() => process.exit(code), SIGNAL_TIMEOUT)
+    try {
+      await options.onSignal?.(name)
+    } catch {
+      // The app's cleanup failed; the terminal is already back, so exit anyway.
+    }
+    clearTimeout(timer)
     process.exit(code)
   }
 
@@ -443,6 +636,14 @@ function bindTerminal(options: TerminalOptions) {
     get rows() {
       return size().rows
     },
+    /** One cell's size in device pixels, or null when the terminal hasn't reported it. */
+    get cellSize(): PixelSize | null {
+      return cellSize()
+    },
+    /** The screen's size in device pixels, or null when the terminal hasn't reported it. */
+    get pixelSize(): PixelSize | null {
+      return pixelSize()
+    },
     /** Writes bytes as they are: a renderer's frame. */
     write: (bytes: Uint8Array | string) => write(bytes),
     /**
@@ -474,7 +675,9 @@ export {
   base64Bytes,
   bindTerminal,
   pasteFramed,
+  type PixelSize,
   plainOutput,
+  type SignalName,
   type Terminal,
   type TerminalInput,
   type TerminalOptions,

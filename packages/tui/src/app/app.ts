@@ -17,6 +17,7 @@ import {
   createKeyReader,
   type Key,
   type KeyName,
+  type KeyReaderOptions,
   matchesShortcut,
   type Mouse,
   type MouseAction,
@@ -24,11 +25,14 @@ import {
 import type { Rect } from "../cells/cells.ts"
 import {
   bindTerminal,
+  type PixelSize,
   plainOutput,
+  type SignalName,
   type TerminalInput,
   type TerminalOutput,
 } from "../terminal/terminal.ts"
 import type { AgentApp } from "../agent/agent.ts"
+import { takeControlledChange } from "../primitive/primitive.ts"
 import { createFrame, type Focusable, type Frame } from "./frame.ts"
 import { defaultTheme, type Theme } from "./theme.ts"
 
@@ -100,6 +104,13 @@ interface AppOptions {
    * the code.
    */
   agent?: AppAgent
+  /**
+   * Runs when SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the app, after the terminal is put back.
+   * Its promise is awaited, up to two seconds, before the process exits with the signal's code,
+   * so async cleanup can finish when a multiplexer pane closes the app. Errors are ignored and
+   * the app exits anyway.
+   */
+  onSignal?: (signal: SignalName) => void | Promise<void>
 }
 
 // How long a key counts as held after its last press, in a terminal that never says it's let go:
@@ -140,6 +151,37 @@ function arrowKey(name: KeyName): Key {
     alone: true,
   }
 }
+
+/** Whether a key is a wheel report: one of the mouse's scroll actions. */
+function wheeled(item: Key) {
+  return item.mouse !== undefined && item.mouse.action.startsWith("scroll-")
+}
+
+/**
+ * Whether a key only moves a cursor, a selection, or a viewport: a run of them in one read can
+ * draw once, at its end. A key that types or acts draws before the next one.
+ */
+function navigation(item: Key) {
+  if (item.mouse) {
+    return wheeled(item)
+  }
+  return (
+    item.name === "up" ||
+    item.name === "down" ||
+    item.name === "left" ||
+    item.name === "right" ||
+    item.name === "home" ||
+    item.name === "end" ||
+    item.name === "pageup" ||
+    item.name === "pagedown"
+  )
+}
+
+// What took a key. A component part's state can wait for the batch draw; the app and its traps
+// can change which parts are drawn, so the key after one needs a frame that shows the change.
+const UNHANDLED = 0
+const COMPONENT = 1
+const APP = 2
 
 function inside(rect: Rect, x: number, y: number) {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.columns && y < rect.y + rect.rows
@@ -207,6 +249,8 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.delta = frame.generation ? Math.max(0, now - frame.time) : 0
     frame.time = now
     compose()
+    // The props a controlled change made are the frame's now.
+    takeControlledChange()
   }
 
   // Why the focus last moved, for the next `onFocus` and `onBlur`.
@@ -556,11 +600,45 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
    * value back before the second.
    */
   function key(item: Key) {
-    const handled = route(item)
+    const handled = route(item) !== UNHANDLED
     if (dirty) {
       draw()
     }
     return handled
+  }
+
+  /**
+   * Routes the keys one read from the terminal gave, in order. Keys that only move a cursor, a
+   * selection, or a viewport draw once at the end of the read, as long as a component took them;
+   * the app's own handler and a dialog trap can change which parts are drawn, so a movement key
+   * they took draws before the next key. A key that types or acts, or changes a controlled value,
+   * draws before the next one too. `unhandled` hears every key no part or the app took, in order.
+   */
+  function keys(items: readonly Key[], unhandled?: (item: Key) => void) {
+    // Whether the key before this one was a wheel report: a run of them shares one draw.
+    let wheelBefore = false
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index]
+      const moves = navigation(item)
+      const wheel = wheeled(item)
+      // A keyboard movement can move a component's viewport while its draw brings the highlight
+      // into view, so a wheel after one starts from that offset. What moved before any other key
+      // must reach the props it reads.
+      if (dirty && (wheel ? !wheelBefore : !moves)) {
+        draw()
+      }
+      const handled = route(item)
+      if (handled === UNHANDLED && unhandled) {
+        unhandled(item)
+      }
+      const controlled = takeControlledChange()
+      // Only a movement key a component took may share its draw with the next one.
+      const shares = moves && handled === COMPONENT && !controlled
+      if (dirty && (!shares || index === items.length - 1)) {
+        draw()
+      }
+      wheelBefore = wheel
+    }
   }
 
   // When each held key was last pressed or repeated, by its base.
@@ -618,14 +696,14 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
         }
         if (region.wheel?.(item) || region.mouse?.(item)) {
           frame.redraw()
-          return true
+          return COMPONENT
         }
       }
       if (!trapping && options.keys?.(item, frame)) {
         frame.redraw()
-        return true
+        return APP
       }
-      return false
+      return UNHANDLED
     }
     for (let index = regions.length - 1; index >= 0; index--) {
       const region = regions[index]
@@ -639,34 +717,34 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       }
       if (!owner?.disabled && region.mouse?.(item)) {
         frame.redraw()
-        return true
+        return COMPONENT
       }
       if (click && !owner?.disabled && (region.owner || region.press)) {
         region.press?.(item)
         frame.redraw()
-        return true
+        return COMPONENT
       }
       const arrow = ARROWS[mouse.action]
       if (arrow && region.owner && !owner?.disabled) {
         if (owner?.keys(arrowKey(arrow))) {
           frame.redraw()
-          return true
+          return COMPONENT
         }
       }
     }
     if (trapping) {
-      return false
+      return UNHANDLED
     }
     if (options.keys?.(item, frame)) {
       frame.redraw()
-      return true
+      return APP
     }
-    return false
+    return UNHANDLED
   }
 
   function route(item: Key) {
     if (track(item)) {
-      return false
+      return UNHANDLED
     }
     if (item.mouse) {
       return point(item, item.mouse)
@@ -676,7 +754,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
       const current = eligible().find((candidate) => candidate.id === frame.focused)
       if (current?.acceptsTab && current.keys(item)) {
         frame.redraw()
-        return true
+        return COMPONENT
       }
       const order = tabOrder()
       if (order.length && item.name !== "paste") {
@@ -690,28 +768,28 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
           focusReason = item.shift ? "shift-tab" : "tab"
         }
         frame.redraw()
-        return true
+        return COMPONENT
       }
     }
     const focused = eligible().find((candidate) => candidate.id === frame.focused)
     if (focused?.keys(item)) {
       frame.redraw()
-      return true
+      return COMPONENT
     }
     const trap = frame.traps[frame.traps.length - 1]
     if (trap) {
       if (trap(item)) {
         frame.redraw()
-        return true
+        return APP
       }
       // Nothing behind an open dialog takes keys, the app's included.
-      return false
+      return UNHANDLED
     }
     if (options.keys?.(item, frame)) {
       frame.redraw()
-      return true
+      return APP
     }
-    return false
+    return UNHANDLED
   }
 
   function resize(nextColumns: number, nextRows: number) {
@@ -769,6 +847,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     styles,
     draw,
     key,
+    keys,
     press,
     type,
     screen,
@@ -826,6 +905,8 @@ function runApp(options: AppOptions) {
   let due = 0
   let stoppedWith: number | null = null
   let awaiting = false
+  // A signal ends the app: the loop stops before the terminal is put back, so no frame follows it.
+  let halted = false
   let settleDone: ((code: number) => void) | null = null
   const completion = new Promise<number>((resolve) => {
     settleDone = resolve
@@ -853,7 +934,7 @@ function runApp(options: AppOptions) {
 
   function paint(final = false) {
     pending = false
-    if (!terminal) {
+    if (!terminal || halted) {
       return
     }
     if (loop.dirty) {
@@ -893,7 +974,7 @@ function runApp(options: AppOptions) {
 
   function animateFrame() {
     animator = null
-    if (terminal) {
+    if (terminal && !halted) {
       loop.frame.redraw()
     }
   }
@@ -901,7 +982,7 @@ function runApp(options: AppOptions) {
   /** Draws a frame each `interval`, on time: a late one doesn't make the next come sooner. */
   function tick() {
     ticker = null
-    if (!terminal) {
+    if (!terminal || halted) {
       return
     }
     loop.frame.redraw()
@@ -911,11 +992,24 @@ function runApp(options: AppOptions) {
   }
 
   loop.onDirty(() => {
-    if (!pending) {
+    if (!pending && !halted) {
       pending = true
       setImmediate(paint)
     }
   })
+
+  /** Stops the timers and animation before a signal puts the terminal back. */
+  function halt() {
+    halted = true
+    if (ticker) {
+      clearTimeout(ticker)
+      ticker = null
+    }
+    if (animator) {
+      clearTimeout(animator)
+      animator = null
+    }
+  }
 
   /**
    * Gives the terminal back, and leaves an inline app's last frame on screen: drawn again first,
@@ -1015,6 +1109,14 @@ function runApp(options: AppOptions) {
     !plain &&
     graphicsOf(process.env) &&
     (options.colors ?? colorDepthOf(process.env)) === "truecolor"
+  /** A key no part and no app callback took: the app's own shortcuts. */
+  function unhandled(item: Key) {
+    if (matchesShortcut(item, "ctrl+c")) {
+      interrupt(130)
+    } else if (matchesShortcut(item, "ctrl+z")) {
+      terminal?.suspend()
+    }
+  }
   terminal = bindTerminal({
     input: options.input,
     output: options.output,
@@ -1022,19 +1124,23 @@ function runApp(options: AppOptions) {
     plain,
     keyEvents: options.heldKeys ?? false,
     mouse: options.mouse === true && !inline,
+    onSignal: options.onSignal,
+    onSignalStart: halt,
     onKey: (item) => {
-      if (loop.key(item)) {
-        return
-      }
-      if (matchesShortcut(item, "ctrl+c")) {
-        interrupt(130)
-      } else if (matchesShortcut(item, "ctrl+z")) {
-        terminal?.suspend()
+      if (!loop.key(item)) {
+        unhandled(item)
       }
     },
+    onKeys: (items) => loop.keys(items, unhandled),
     onResize: (size) => {
       renderer.resize(size.columns)
       loop.resize(size.columns, height(size.rows))
+    },
+    onPixels: (cell, screen) => {
+      loop.frame.cellSize = cell
+      loop.frame.pixelSize = screen
+      loop.frame.redraw()
+      paint()
     },
     onRestore: () => (inline ? renderer.leave() : new Uint8Array(0)),
     onResume: () => {
@@ -1100,11 +1206,42 @@ function createTestApp(
     rows?: number
     /** Draws images as a terminal with the kitty graphics protocol would get them. */
     graphics?: boolean
+    /** How long a partial escape sequence is held: `escapeDelay` and `sequenceDelay` in ms. */
+    keyDelays?: KeyReaderOptions
+    /** One cell's size in device pixels, as the terminal would report it. */
+    cellSize?: PixelSize
+    /** The screen's size in device pixels, as the terminal would report it. */
+    pixelSize?: PixelSize
   },
 ) {
   let now = 0
   const loop = createLoop(options, options.columns ?? 80, options.rows ?? 24, () => now)
-  const reader = createKeyReader()
+  const reader = createKeyReader(options.keyDelays)
+  // What the terminal would have reported, and when it would have said it again: a resize drops
+  // the screen's report (it described the old window), while a cell's still holds.
+  let cellReport: PixelSize | null = options.cellSize ?? null
+  let screenReport: PixelSize | null = options.pixelSize ?? null
+  function applyPixels() {
+    const rect = loop.frame.rect
+    const columns = Math.max(1, rect.columns)
+    const rows = Math.max(1, rect.rows)
+    loop.frame.cellSize = cellReport
+      ? cellReport
+      : screenReport
+        ? {
+            width: Math.max(1, Math.round(screenReport.width / columns)),
+            height: Math.max(1, Math.round(screenReport.height / rows)),
+          }
+        : null
+    loop.frame.pixelSize = screenReport
+      ? screenReport
+      : cellReport
+        ? { width: cellReport.width * columns, height: cellReport.height * rows }
+        : null
+  }
+  applyPixels()
+  // When the held prefix's deadline passes, as the terminal's timer would deliver it.
+  let flushAt = 0
   const copied: string[] = []
   loop.frame.copy = (value: string) => {
     copied.push(value)
@@ -1119,9 +1256,9 @@ function createTestApp(
   }
 
   function input(data: string) {
-    for (const item of reader.read(data)) {
-      loop.key(item)
-    }
+    loop.keys(reader.read(data))
+    const delay = reader.flushDelay()
+    flushAt = delay > 0 ? now + delay : 0
     settle()
   }
 
@@ -1215,6 +1352,10 @@ function createTestApp(
      */
     advance(ms: number) {
       now += Math.max(0, ms)
+      if (flushAt > 0 && now >= flushAt) {
+        flushAt = 0
+        loop.keys(reader.flush())
+      }
       if ((options.fps && options.fps > 0) || loop.frame.animating) {
         loop.frame.redraw()
       }
@@ -1235,8 +1376,22 @@ function createTestApp(
     },
     /** The id of the part with the focus. */
     focused: () => loop.frame.focused,
-    resize: (columns: number, rows: number) => {
+    /**
+     * Changes the screen's size, as a terminal would: the screen's pixel report describes the old
+     * window, so it's dropped unless given again. A cell's report still holds and gives the new
+     * screen's size.
+     */
+    resize(
+      columns: number,
+      rows: number,
+      pixels: { cellSize?: PixelSize; pixelSize?: PixelSize } = {},
+    ) {
       loop.resize(columns, rows)
+      screenReport = pixels.pixelSize ?? null
+      if (pixels.cellSize) {
+        cellReport = pixels.cellSize
+      }
+      applyPixels()
       settle()
     },
   }
