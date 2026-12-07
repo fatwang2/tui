@@ -214,6 +214,23 @@ test("a select's items take clicks where a body puts them", () => {
   assert.equal(app.screen()[0], "Now: b")
 })
 
+test("a disabled select's items draw with the disabled role", () => {
+  const app = createTestApp({
+    columns: 20,
+    rows: 3,
+    theme: { ...defaultTheme, disabled: { fg: 5 } },
+    view: (frame) => {
+      Select.Root(frame, { id: "select", items: choices, disabled: true }, (root) =>
+        Select.Content(root, frame.rect, (content) => {
+          Select.Item(content, { x: 0, y: 2, columns: 10, rows: 1 }, null, choices[0])
+        }),
+      )
+    },
+  })
+  assert.equal(app.cell(0, 2).fg, 5)
+  assert.equal(app.cell(1, 2).fg, 5)
+})
+
 test("a slider's track takes clicks and drags where a body puts it", () => {
   const values: number[] = []
   const app = createTestApp({

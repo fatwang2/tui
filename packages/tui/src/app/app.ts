@@ -87,15 +87,25 @@ interface AppOptions {
    */
   heldKeys?: boolean
   /**
-   * Takes the mouse, on the alternate screen: a click focuses the part under it and presses an
-   * item, and `frame.pointer` follows it. The wheel scrolls the nearest scrollable part under it
+   * How much of the mouse the app takes on the alternate screen.
+   *
+   * `true` takes all of it: a click focuses the part under it and presses an item, and
+   * `frame.pointer` follows the pointer. The wheel scrolls the nearest scrollable part under it
    * (a `ScrollArea`, `Listbox`, `Table` or `Tree`), without moving the focus or the selection, and
    * bubbles to the scrollable part around it when it's at an end. What no part takes goes to
-   * `keys`, as a `mouse` key. With `{ motion: false }`, only clicks and the wheel are reported;
-   * pointer moves and drags don't arrive. Either way the terminal captures the mouse, so
-   * selecting text needs its override key: Shift in most terminals, Option in iTerm2. With
-   * `true`, moves and drags arrive too, for hover and drag handling. A view can change capture
-   * while it runs by setting `frame.mouse`.
+   * `keys`, as a `mouse` key.
+   *
+   * `{ motion: false }` takes clicks and the wheel only; pointer moves and drags don't arrive.
+   * Selecting text needs the terminal's override key: Shift in most terminals, Option in iTerm2
+   * and Terminal.app.
+   *
+   * `false`, the default, keeps the terminal's own selection on a plain drag and leaves alternate
+   * scroll on: the wheel arrives as Up/Down (and Left/Right) arrow keys, so the focused part
+   * scrolls or moves its highlight. The terminal reports no pointer position, so the part with
+   * the focus moves, not the part under the pointer. xterm, Ghostty, iTerm2, kitty, and WezTerm
+   * provide this; Terminal.app has a profile setting, Scroll alternate screen, instead.
+   *
+   * A view can change capture while it runs by setting `frame.mouse`.
    */
   mouse?: boolean | MouseOptions
   /**
@@ -104,9 +114,10 @@ interface AppOptions {
    */
   wheelRows?: number
   /**
-   * Turns the wheel into the arrow keys for every part, as earlier versions did: over a `Listbox`
-   * it moves the highlight. Parts can also opt in with their own `wheelAsArrows`. False unless
-   * set.
+   * Turns wheel reports into the arrow keys for every part, as earlier versions did: over a
+   * `Listbox` it moves the highlight. Parts can also opt in with their own `wheelAsArrows`.
+   * False unless set. With the mouse off (`false`), the terminal already sends the wheel as arrow
+   * keys, so this changes nothing there.
    */
   wheelAsArrows?: boolean
   /**
@@ -219,6 +230,7 @@ function sameBytes(first: Uint8Array, second: Uint8Array) {
 // How long after a frame that asked for another, with `animate`, the next is drawn.
 const ANIMATION_INTERVAL = 1000 / 60
 // Frames kept to measure `fps`: enough for 240 a second.
+const SYNC_START = "\x1b[?2026h"
 const FPS_WINDOW = 240
 // How many focus callbacks one redirect chain may add before a step rolls back.
 const FOCUS_HOPS = 8
@@ -527,6 +539,8 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
     frame.privateParts.length = 0
     frame.regions.length = 0
     frame.owner = ""
+    frame.blocked = false
+    frame.keysHandler = null
     frame.animating = false
     const before = frame.focused
     const trapsBefore = openTraps
@@ -703,8 +717,7 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
         if (!region || (trapping && !region.trapped) || !inside(region.rect, mouse.x, mouse.y)) {
           continue
         }
-        const owner = region.owner ? targetOf(region.owner) : undefined
-        if (owner?.disabled) {
+        if (region.disabled) {
           continue
         }
         if (region.wheel?.(item) || region.mouse?.(item)) {
@@ -724,22 +737,28 @@ function createLoop(options: AppOptions, columns: number, rows: number, clock: (
         continue
       }
       const click = mouse.action === "press" && mouse.button === "left"
-      const owner = region.owner ? targetOf(region.owner) : undefined
-      if (click && region.owner && !owner?.disabled) {
+      if (click && region.owner && !region.disabled) {
         focus(region.owner, "click")
       }
-      if (!owner?.disabled && region.mouse?.(item)) {
+      if (!region.disabled && region.mouse?.(item)) {
         frame.redraw()
         return COMPONENT
       }
-      if (click && !owner?.disabled && (region.owner || region.press)) {
+      if (click && !region.disabled && (region.owner || region.press)) {
         region.press?.(item)
         frame.redraw()
         return COMPONENT
       }
       const arrow = ARROWS[mouse.action]
-      if (arrow && region.owner && !owner?.disabled) {
-        if (owner?.keys(arrowKey(arrow))) {
+      if (arrow && !region.disabled) {
+        const owner = region.owner ? targetOf(region.owner) : undefined
+        // The part under the pointer first, focused or not, then the part it is drawn in. A
+        // focusable part's region and its owner share one handler, so it runs once.
+        if (region.keys?.(arrowKey(arrow))) {
+          frame.redraw()
+          return COMPONENT
+        }
+        if (owner && owner.keys !== region.keys && owner.keys(arrowKey(arrow))) {
           frame.redraw()
           return COMPONENT
         }
@@ -973,7 +992,12 @@ function runApp(options: AppOptions) {
     if (!plain) {
       const graphics = loop.frame.graphicsOut
       if (graphics.length) {
-        terminal.write(graphics.join(""))
+        // One update with the frame's cells, which end it: an image is never shown replaced
+        // but not yet placed.
+        terminal.write(SYNC_START)
+        for (const piece of graphics) {
+          terminal.write(piece)
+        }
         graphics.length = 0
       }
     }
@@ -1383,7 +1407,16 @@ function createTestApp(
       settle()
     },
     /** What images sent the terminal, and empties it: their data and placements. */
-    graphics: () => loop.frame.graphicsOut.splice(0).join(""),
+    graphics: () => {
+      let out = ""
+      for (const piece of loop.frame.graphicsOut.splice(0)) {
+        // In runs short enough to pass as arguments.
+        for (let at = 0; at < piece.length; at += 8192) {
+          out += String.fromCharCode(...piece.subarray(at, at + 8192))
+        }
+      }
+      return out
+    },
     /** What the app put on the clipboard, oldest first. */
     copied: () => copied.slice(),
     /**

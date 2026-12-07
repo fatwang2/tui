@@ -240,6 +240,9 @@ function createSelect() {
         style: (item) => {
           const theme = item.theme
           const chosen = item.api.value() === item.value ? theme.selected : NONE
+          if (item.props.disabled === true) {
+            return mergeStyles(chosen, theme.disabled)
+          }
           return item.api.current() === item.value && item.focusWithin
             ? mergeStyles(chosen, theme.highlight)
             : chosen
